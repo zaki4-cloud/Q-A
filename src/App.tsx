@@ -61,10 +61,10 @@ export default function App() {
         </div>
 
         <h1 className="text-3xl sm:text-5xl font-extrabold text-slate-900 mb-3">
-          זירת המשחק החינוכית
+        Q&A Play
         </h1>
         <p className="text-slate-600 text-base sm:text-lg mb-8 max-w-xl mx-auto">
-          משחקי כיתה חיים, משימות חקר אישיות, 9 סוגי אתגרים אינטראקטיביים ותמיכה מלאה בעברית ובערבית מנוקדת.
+          משחקי כיתה , משימות חקר אישיות ו-9 סוגי אתגרים אינטראקטיביים .
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
