@@ -405,7 +405,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
   const showTotalQuestions = draft.audio_urls?.showTotalQuestions !== false;
 
   return (
-    <ThemeBackground themeId={draft.theme} className="w-full max-w-full overflow-x-clip p-2 sm:p-5">
+    <ThemeBackground themeId={draft.theme} className="w-full max-w-full  p-2 sm:p-5">
       <div className="max-w-6xl mx-auto w-full min-w-0 flex flex-col gap-4 pb-12">
         {/* סרגל עליון למורה - רספונסיבי ללא גלישה שמאלה */}
         <header className="w-full min-w-0 bg-slate-950/80 text-white backdrop-blur-md rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5 border border-white/15">

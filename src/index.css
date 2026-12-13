@@ -6,12 +6,6 @@
   html,
   body {
     font-family: 'Assistant', 'Noto Naskh Arabic', 'Amiri', sans-serif;
-    overscroll-behavior-y: none;
-    max-width: 100%;
-    min-height: 100%;
-    height: auto;
-    overflow-x: clip;
-    overflow-y: auto;
   }
 }
 

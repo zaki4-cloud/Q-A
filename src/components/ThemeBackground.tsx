@@ -16,7 +16,7 @@ export const ThemeBackground: React.FC<ThemeBackgroundProps> = ({
   const theme = THEMES[themeId] || THEMES.classic;
 
   return (
-    <div className={'relative min-h-[100dvh] w-full overflow-x-clip flex flex-col ' + theme.gradientClass}>
+    <div className={'relative min-h-screen w-full flex flex-col ' + theme.gradientClass}>
       <div
         className="pointer-events-none fixed inset-0 z-0 opacity-90"
         style={{ backgroundImage: theme.patternSvgUrl, backgroundRepeat: 'repeat' }}
