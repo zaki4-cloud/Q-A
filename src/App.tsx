@@ -53,8 +53,8 @@ export default function App() {
   }
 
   return (
-    <ThemeBackground themeId="classic" className="flex items-center justify-center p-4">
-      <div className="w-full max-w-3xl bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl border border-white/60 p-6 sm:p-10 text-center">
+    <ThemeBackground themeId="classic" className="flex flex-col items-center p-4">
+      <div className="my-auto w-full max-w-3xl bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl border border-white/60 p-6 sm:p-10 text-center">
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-100 text-indigo-800 font-bold text-sm mb-4">
           <Sparkles className="w-4 h-4" />
           <span>פלטפורמת משחקים אינטראקטיבית בענן</span>

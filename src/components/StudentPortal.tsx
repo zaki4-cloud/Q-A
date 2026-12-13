@@ -556,10 +556,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
   // 1. מסך כניסה
   if (!game || !session || !player) {
     return (
-      <ThemeBackground themeId={personalTheme} className="flex items-center justify-center p-3 sm:p-6">
+      <ThemeBackground themeId={personalTheme} className="flex flex-col items-center p-3 sm:p-6">
         <form
           onSubmit={handleJoin}
-          className="w-full max-w-2xl bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl p-5 sm:p-7 text-slate-900 flex flex-col gap-4"
+          className="my-auto w-full max-w-2xl bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl p-5 sm:p-7 text-slate-900 flex flex-col gap-4"
         >
           <div className="flex items-center justify-between">
             <h1 className="text-2xl sm:text-3xl font-black">{STUDENT_SCREEN_TEXTS.title}</h1>
