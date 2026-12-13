@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -54,13 +54,14 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
   const [volume, setVolume] = useState(audioEngine.getVolume());
   const [copied, setCopied] = useState(false);
 
+  const revealLockRef = useRef(false);
+  const localQStartRef = useRef<number>(Date.now());
+
   const playableItems = useMemo(() => flattenPlayableItems(game), [game]);
   const currentItem = playableItems[session.current_question_index];
   const theme = THEMES[session.selected_theme || game.theme] || THEMES.classic;
-
   const joinUrl = `${window.location.origin}/?pin=${game.pin_code}`;
 
-  // טעינה ראשונית + סנכרון Realtime
   const fetchSessionData = async () => {
     const [{ data: pData }, { data: aData }] = await Promise.all([
       supabase
@@ -96,13 +97,16 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
       )
       .subscribe();
 
+    const poll = window.setInterval(fetchSessionData, 2000);
+
     return () => {
+      clearInterval(poll);
       audioEngine.stopMusic();
       supabase.removeChannel(ch);
     };
   }, [session.id]);
 
-  // ספירה לאחור 3..2..1 בתחילת משחק
+  // ספירה לאחור 3..2..1 -> התחלה
   useEffect(() => {
     if (session.status !== 'countdown') return;
     setCountdownNum(3);
@@ -133,43 +137,47 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
     };
   }, [session.status]);
 
-  // טיימר לשאלה חיה + מעבר אוטומטי כשכולם ענו או נגמר הזמן
+  // טיימר שאלה חיה מבוסס זמן מקומי (חוסן מהפרשי שעון)
   useEffect(() => {
     if (session.status !== 'question' || !currentItem || session.mode !== 'live') return;
     const limit = currentItem.question.timeLimit || 20;
+    revealLockRef.current = false;
+    localQStartRef.current = Date.now();
     setTimeLeft(limit);
 
     const interval = window.setInterval(() => {
-      if (!session.question_started_at) return;
-      const elapsed = Math.floor((Date.now() - new Date(session.question_started_at).getTime()) / 1000);
+      const elapsed = Math.floor((Date.now() - localQStartRef.current) / 1000);
       const rem = Math.max(0, limit - elapsed);
       setTimeLeft(rem);
-      if (rem === 0) {
+      if (rem === 0 && !revealLockRef.current) {
+        revealLockRef.current = true;
         clearInterval(interval);
         revealQuestionResults();
       }
     }, 250);
 
     return () => clearInterval(interval);
-  }, [session.status, session.current_question_index, session.question_started_at]);
+  }, [session.status, session.current_question_index]);
 
   const currentQuestionAnswers = useMemo(
     () => (currentItem ? answers.filter((a) => a.question_id === currentItem.id) : []),
     [answers, currentItem?.id]
   );
 
+  // חשיפה אוטומטית כשכל המשתתפים ענו
   useEffect(() => {
     if (
       session.mode === 'live' &&
       session.status === 'question' &&
       players.length > 0 &&
-      currentQuestionAnswers.length >= players.length
+      currentQuestionAnswers.length >= players.length &&
+      !revealLockRef.current
     ) {
+      revealLockRef.current = true;
       revealQuestionResults();
     }
   }, [currentQuestionAnswers.length, players.length, session.status]);
 
-  // קונפטי בפודיום סיום
   useEffect(() => {
     if (session.status === 'finished') {
       audioEngine.stopMusic();
@@ -195,7 +203,6 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
   };
 
   const revealQuestionResults = async () => {
-    if (session.status !== 'question') return;
     await updateSession({ status: 'review' });
   };
 
@@ -242,7 +249,6 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
     fetchSessionData();
   };
 
-  // אישור ידני מהיר לשאלה פתוחה
   const handleManualApprove = async (ans: PlayerAnswer, approve: boolean) => {
     const q = playableItems.find((it) => it.id === ans.question_id)?.question;
     const pts = approve ? q?.points || 100 : 0;
@@ -274,7 +280,6 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
     fetchSessionData();
   };
 
-  // 3 המהירים שענו נכון בשאלה הנוכחית
   const fastestCorrectTop3 = useMemo(() => {
     return currentQuestionAnswers
       .filter((a) => a.is_correct)
@@ -287,7 +292,6 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
       .filter((x) => x.player);
   }, [currentQuestionAnswers, players]);
 
-  // מובילים כלליים 1-3 עם אינדיקציית עלייה/ירידה
   const overallTop3 = useMemo(() => {
     return [...players]
       .sort((a, b) => b.score - a.score)
@@ -300,7 +304,6 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
       });
   }, [players, prevRanks]);
 
-  // שאלות שבהן טעו יותר מ-2 שחקנים (עבור מסך השליטה למטה)
   const strugglingQuestions = useMemo(() => {
     const grouped: Record<string, { itemTitle: string; wrongNames: string[] }> = {};
     answers
@@ -324,11 +327,10 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
   return (
     <ThemeBackground themeId={session.selected_theme || game.theme} className="p-3 sm:p-6">
       <div className="max-w-6xl mx-auto flex flex-col gap-4">
-        {/* סרגל עליון של המורה */}
         <header className={`rounded-2xl border backdrop-blur-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${theme.headerBgClass}`}>
-          <div className="flex items-center gap-3">
-            <span className="font-extrabold text-lg sm:text-xl">{game.title}</span>
-            <span className="px-3 py-1 rounded-full bg-white/15 font-mono font-bold text-sm">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="font-extrabold text-lg sm:text-xl truncate">{game.title}</span>
+            <span className="px-3 py-1 rounded-full bg-white/15 font-mono font-bold text-sm shrink-0">
               קוד: {game.pin_code}
             </span>
           </div>
@@ -391,35 +393,33 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
           </div>
         </header>
 
-        {/* לשונית מעקב התקדמות שחקנים + שאלות עם >2 טעויות */}
         {activeTab === 'monitor' ? (
           <div className={`rounded-3xl border p-5 flex flex-col gap-5 ${theme.cardBgClass}`}>
-            <h2 className="text-2xl font-extrabold">מעקב שחקנים בזמן אמת</h2>
+            <h2 className="text-2xl font-extrabold">מעקב משתתפים בזמן אמת</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {players.map((p) => {
                 const pItem = playableItems[p.current_question_index];
                 return (
                   <div key={p.id} className="flex items-center justify-between p-3 rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <AnimalAvatar animalId={p.animal_id} size={46} />
-                      <div>
-                        <div className="font-extrabold">{p.nickname}</div>
+                      <div className="min-w-0">
+                        <div className="font-extrabold truncate">{p.nickname}</div>
                         <div className="text-xs text-slate-500">
                           {pItem ? `שלב ${pItem.stageNumber} • שאלה ${p.current_question_index + 1}/${playableItems.length}` : 'סיום'}
                         </div>
                       </div>
                     </div>
-                    <div className="text-end">
+                    <div className="text-end shrink-0">
                       <div className="font-extrabold text-indigo-700">{p.score} נק׳</div>
                       <div className="text-xs text-amber-600">רצף: {p.streak}</div>
                     </div>
                   </div>
                 );
               })}
-              {players.length === 0 && <p className="text-slate-500">עדיין לא הצטרפו שחקנים.</p>}
+              {players.length === 0 && <p className="text-slate-500">עדיין לא הצטרפו משתתפים.</p>}
             </div>
 
-            {/* בדיקת שאלות פתוחות שדורשות אישור */}
             {answers.some((a) => a.needs_manual_review) && (
               <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-slate-900">
                 <h3 className="font-extrabold mb-2">תשובות פתוחות הממתינות לאישור מהיר:</h3>
@@ -456,11 +456,10 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
               </div>
             )}
 
-            {/* פאנל תחתון: שאלות שבהן טעו יותר מ-2 שחקנים */}
             <div className="mt-2 p-4 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-950">
               <div className="flex items-center gap-2 font-extrabold text-lg mb-2">
                 <AlertTriangle className="w-5 h-5 text-rose-600" />
-                <span>שאלות בהן טעו יותר מ-2 שחקנים:</span>
+                <span>שאלות בהן טעו יותר מ-2 משתתפים:</span>
               </div>
               {strugglingQuestions.length === 0 ? (
                 <p className="text-sm text-rose-800/80">כרגע אין שאלות עם יותר מ-2 טעויות.</p>
@@ -470,7 +469,7 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
                     <div key={sq.id} className="bg-white/90 rounded-xl p-3 border border-rose-200">
                       <div className="font-bold tashkeel-safe">{sq.itemTitle}</div>
                       <div className="text-sm text-rose-700 mt-1">
-                        כמות שחקנים שטעו: <b>{sq.wrongNames.length}</b> ({sq.wrongNames.join(', ')})
+                        כמות משתתפים שטעו: <b>{sq.wrongNames.length}</b> ({sq.wrongNames.join(', ')})
                       </div>
                     </div>
                   ))}
@@ -479,14 +478,12 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
             </div>
           </div>
         ) : (
-          /* לשונית מסך ראשי */
           <>
-            {/* לובי המתנה */}
             {session.status === 'lobby' && (
               <div className={`rounded-3xl border p-6 flex flex-col gap-6 ${theme.cardBgClass}`}>
                 <div className="flex flex-col md:flex-row items-center justify-between gap-6 bg-slate-900/5 p-5 rounded-2xl">
                   <div className="text-center md:text-start">
-                    <div className="text-sm font-bold opacity-75">היכנסו עם הקוד בן 6 הספרות:</div>
+                    <div className="text-sm font-bold opacity-75">כניסה עם הקוד בן 6 הספרות:</div>
                     <div className="text-5xl sm:text-6xl font-black tracking-widest text-indigo-700 my-2 font-mono">
                       {game.pin_code}
                     </div>
@@ -499,38 +496,37 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
                         }}
                         className="px-3 py-1.5 rounded-xl bg-slate-200 text-slate-900 text-xs font-bold flex items-center gap-1"
                       >
-                        <Copy className="w-3.5 h-3.5" /> {copied ? 'הועתק!' : 'העתק קישור ישיר'}
+                        <Copy className="w-3.5 h-3.5" /> {copied ? 'הועתק!' : 'העתקת קישור ישיר'}
                       </button>
                       {session.mode === 'live' ? (
                         <button
                           onClick={startLiveGame}
                           className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold flex items-center gap-2 shadow-lg"
                         >
-                          <Play className="w-5 h-5" /> התחל משחק כיתתי חי ({players.length})
+                          <Play className="w-5 h-5" /> התחלת משחק כיתתי חי ({players.length})
                         </button>
                       ) : (
                         <span className="px-4 py-2 rounded-xl bg-indigo-100 text-indigo-900 font-bold text-sm">
-                          מצב חקר אישי פעיל — התלמידים משחקים בקצב שלהם
+                          מצב חקר אישי פעיל — משחק בקצב אישי
                         </span>
                       )}
                     </div>
                   </div>
                   <div className="bg-white p-3 rounded-2xl shadow-md flex flex-col items-center gap-1">
                     <QRCodeSVG value={joinUrl} size={150} />
-                    <span className="text-xs font-bold text-slate-600">סרקו להצטרפות ישירה</span>
+                    <span className="text-xs font-bold text-slate-600">סריקה להצטרפות ישירה</span>
                   </div>
                 </div>
 
                 <div>
                   <h3 className="font-extrabold text-lg mb-3">
-                    שחקנים בלובי ({players.length}) — לחיצה על שחקן תסיר אותו:
+                    משתתפים בלובי ({players.length}) — לחיצה על משתתף תסיר אותו:
                   </h3>
                   <div className="flex flex-wrap gap-3">
                     {players.map((p) => (
                       <button
                         key={p.id}
                         onClick={() => removePlayer(p)}
-                        title="לחץ להסרת השחקן"
                         className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-white border-2 border-slate-200 hover:border-rose-400 hover:bg-rose-50 text-slate-900 shadow-sm transition-all"
                       >
                         <AnimalAvatar animalId={p.animal_id} size={40} />
@@ -538,14 +534,13 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
                       </button>
                     ))}
                     {players.length === 0 && (
-                      <p className="text-sm opacity-70">ממתין להצטרפות תלמידים...</p>
+                      <p className="text-sm opacity-70">ממתינים להצטרפות משתתפים...</p>
                     )}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* ספירה לאחור */}
             {session.status === 'countdown' && (
               <div className={`rounded-3xl border p-12 text-center ${theme.cardBgClass}`}>
                 <div className="text-2xl font-bold mb-2">מתחילים בעוד...</div>
@@ -553,7 +548,6 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
               </div>
             )}
 
-            {/* הצגת שאלה חיה + תצוגת תשובה נכונה */}
             {(session.status === 'question' || session.status === 'review') && currentItem && (
               <div className={`rounded-3xl border p-5 sm:p-7 flex flex-col gap-5 ${theme.cardBgClass}`}>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/60 pb-3">
@@ -581,17 +575,17 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
                   </div>
                 </div>
 
+                {/* בזמן השאלה mode="play" כדי שלא תסומן התשובה הנכונה מראש! */}
                 <QuestionRenderer
                   question={currentItem.question}
                   parentPassageText={currentItem.parentPassageText}
                   direction={game.direction}
                   fontSize={game.font_size}
-                  mode="review"
+                  mode={session.status === 'question' ? 'play' : 'review'}
                   disabled
                   onSubmit={() => {}}
                 />
 
-                {/* תצוגת 3 המהירים שענו נכון + אישור מהיר לשאלה פתוחה */}
                 {session.status === 'review' && (
                   <div className="flex flex-col gap-4 pt-3 border-t border-slate-200">
                     {currentItem.question.type === 'open_ended' && (
@@ -629,10 +623,10 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
                     <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-slate-900">
                       <div className="font-extrabold text-amber-900 mb-2 flex items-center gap-2">
                         <Sparkles className="w-5 h-5 text-amber-500" />
-                        <span>3 המהירים ביותר שענו נכון לשאלה זו:</span>
+                        <span>3 התשובות הנכונות המהירות ביותר:</span>
                       </div>
                       {fastestCorrectTop3.length === 0 ? (
-                        <div className="text-sm text-slate-600">אף שחקן לא ענה נכון בשאלה זו.</div>
+                        <div className="text-sm text-slate-600">לא התקבלו תשובות נכונות בשאלה זו.</div>
                       ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           {fastestCorrectTop3.map((entry, idx) => (
@@ -655,7 +649,6 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
                   </div>
                 )}
 
-                {/* כפתורי שליטה של המורה */}
                 <div className="flex flex-wrap justify-end gap-2 pt-2">
                   {session.status === 'question' ? (
                     <>
@@ -663,13 +656,13 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
                         onClick={revealQuestionResults}
                         className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold"
                       >
-                        הצג תשובה נכונה עכשיו
+                        חשיפת תשובה נכונה עכשיו
                       </button>
                       <button
                         onClick={goToNextQuestion}
                         className="px-5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold flex items-center gap-1"
                       >
-                        <SkipForward className="w-4 h-4" /> דלג על שאלה
+                        <SkipForward className="w-4 h-4" /> דילוג על שאלה
                       </button>
                     </>
                   ) : (
@@ -684,7 +677,7 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
                         onClick={goToNextQuestion}
                         className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold"
                       >
-                        {session.current_question_index + 1 >= playableItems.length ? 'סיים והצג פודיום' : 'שאלה הבאה ←'}
+                        {session.current_question_index + 1 >= playableItems.length ? 'סיום והצגת פודיום' : 'שאלה הבאה ←'}
                       </button>
                     </>
                   )}
@@ -692,12 +685,11 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
               </div>
             )}
 
-            {/* לוח מובילים ביניים 1-3 עם אנימציית עלייה/ירידה */}
             {session.status === 'leaderboard' && (
               <div className={`rounded-3xl border p-6 text-center flex flex-col gap-5 ${theme.cardBgClass}`}>
                 <h2 className="text-3xl font-black flex items-center justify-center gap-2">
                   <Trophy className="w-8 h-8 text-amber-500" />
-                  <span>שלושת המובילים במשחק</span>
+                  <span>שלושת המקומות הראשונים</span>
                 </h2>
                 <div className="max-w-xl mx-auto w-full flex flex-col gap-3">
                   {overallTop3.map(({ player, rank, diff }) => (
@@ -715,12 +707,12 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
                       <div className="flex items-center gap-3">
                         {diff > 0 && (
                           <span className="text-emerald-600 font-bold text-sm flex items-center animate-bounce">
-                            <ArrowUp className="w-4 h-4" /> עלה {diff}
+                            <ArrowUp className="w-4 h-4" /> +{diff}
                           </span>
                         )}
                         {diff < 0 && (
                           <span className="text-rose-500 font-bold text-sm flex items-center">
-                            <ArrowDown className="w-4 h-4" /> ירד {Math.abs(diff)}
+                            <ArrowDown className="w-4 h-4" /> {diff}
                           </span>
                         )}
                         <span className="font-black text-2xl text-indigo-700">{player.score}</span>
@@ -739,10 +731,9 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
               </div>
             )}
 
-            {/* פודיום סיום + קונפטי */}
             {session.status === 'finished' && (
               <div className={`rounded-3xl border p-8 text-center flex flex-col gap-6 ${theme.cardBgClass}`}>
-                <h2 className="text-4xl font-black">🏆 פודיום המנצחים! 🏆</h2>
+                <h2 className="text-4xl font-black">🏆 פודיום הסיום! 🏆</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end max-w-3xl mx-auto w-full pt-4">
                   {[1, 0, 2].map((pIdx) => {
                     const winner = overallTop3[pIdx];
@@ -764,7 +755,7 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
                   onClick={resetGameFromLobby}
                   className="self-center px-8 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold shadow-lg"
                 >
-                  התחל משחק חדש עם אותן שאלות
+                  משחק חדש עם אותן שאלות
                 </button>
               </div>
             )}

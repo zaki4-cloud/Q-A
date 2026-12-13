@@ -65,6 +65,7 @@ export interface Question {
   timeLimit: number;
   feedback?: string;
   hint?: string;
+
   options?: MCOption[];
   multiSelect?: boolean;
   blankAnswers?: string[];
@@ -85,6 +86,7 @@ export interface AudioUrls {
   detective?: string;
   classic?: string;
   countdown?: string;
+  showTotalQuestions?: boolean;
 }
 
 export interface GameRecord {

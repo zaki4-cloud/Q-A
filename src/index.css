@@ -7,15 +7,19 @@
   body {
     font-family: 'Assistant', 'Noto Naskh Arabic', 'Amiri', sans-serif;
     overscroll-behavior: none;
+    max-width: 100%;
+    overflow-x: hidden;
   }
 }
 
 .tashkeel-safe {
   font-family: 'Noto Naskh Arabic', 'Amiri', 'Assistant', serif;
-  line-height: 2.05 !important;
-  padding-top: 0.25em;
-  padding-bottom: 0.25em;
+  line-height: 1.95 !important;
+  padding-top: 0.15em;
+  padding-bottom: 0.15em;
   overflow: visible !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 @keyframes animal-bounce {
@@ -68,6 +72,11 @@
   30% { opacity: 1; transform: translateY(-8px) scale(1.15); }
   100% { opacity: 0; transform: translateY(-38px) scale(1); }
 }
+@keyframes level-up-burst {
+  0% { opacity: 0; transform: scale(0.55) translateY(20px); }
+  45% { opacity: 1; transform: scale(1.07) translateY(-4px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
 
 .anim-bounce { animation: animal-bounce var(--anim-dur, 1.8s) ease-in-out infinite; }
 .anim-wiggle { animation: animal-wiggle var(--anim-dur, 2s) ease-in-out infinite; }
@@ -80,6 +89,7 @@
 .anim-blink { transform-box: fill-box; transform-origin: center; animation: animal-blink 3.6s ease-in-out infinite; }
 .anim-particle { animation: float-particle 6s ease-in-out infinite; }
 .anim-pop-score { animation: pop-score 1.3s ease-out forwards; }
+.anim-level-up { animation: level-up-burst 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
 .mobile-fit-screen {
   height: 100dvh;

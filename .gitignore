@@ -1,0 +1,6 @@
+node_modules
+dist
+.env
+part2*.txt
+fix_*.txt
+unpack.mjs
