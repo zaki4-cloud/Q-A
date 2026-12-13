@@ -60,8 +60,8 @@ export default function App() {
           <span>פלטפורמת משחקים אינטראקטיבית בענן</span>
         </div>
 
-        <h1 className="text-3xl sm:text-5xl font-extrabold text-slate-900 mb-3">
-          זירת המשחק החינוכית
+        <h1 dir="ltr" className="text-3xl sm:text-5xl font-extrabold text-slate-900 mb-3">
+          Q&amp;A Play
         </h1>
         <p className="text-slate-600 text-base sm:text-lg mb-8 max-w-xl mx-auto">
           משחקי כיתה חיים, משימות חקר אישיות, 9 סוגי אתגרים אינטראקטיביים ותמיכה מלאה בעברית ובערבית מנוקדת.
@@ -70,13 +70,13 @@ export default function App() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <button
             onClick={enterStudent}
-            className="group flex flex-col items-center justify-center gap-3 p-7 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg hover:shadow-xl hover:scale-[1.02] active:scale-[0.99] transition-all"
+            className="group flex flex-col items-center justify-center gap-3 p-7 rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 text-white shadow-lg hover:shadow-xl hover:scale-[1.02] active:scale-[0.99] transition-all"
           >
             <div className="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center group-hover:rotate-6 transition-transform">
               <Gamepad2 className="w-9 h-9" />
             </div>
             <div className="text-2xl font-extrabold">כניסת תלמידים</div>
-            <div className="text-sm text-emerald-50">הזנת קוד בן 6 ספרות ובחירת דמות</div>
+            <div className="text-sm text-orange-50">הזנת קוד בן 6 ספרות ובחירת דמות</div>
           </button>
 
           <button
