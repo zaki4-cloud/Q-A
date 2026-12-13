@@ -64,7 +64,7 @@ export default function App() {
         Q&A Play
         </h1>
         <p className="text-slate-600 text-base sm:text-lg mb-8 max-w-xl mx-auto">
-          משחקי כיתה , משימות חקר אישיות ו-9 סוגי אתגרים אינטראקטיביים .
+          משחקי כיתה , משימות חקר אישיות ו-9 סוגי אתגרים אינטראקטיביים 
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
