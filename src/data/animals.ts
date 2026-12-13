@@ -5,6 +5,7 @@ export type AccessoryStyle = 'none' | 'crown' | 'glasses' | 'scarf' | 'bow' | 's
 
 export interface AnimalPreset {
   id: number;
+imageUrl?: string;
   name: string;
   primaryColor: string;
   secondaryColor: string;
