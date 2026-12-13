@@ -48,12 +48,13 @@ export const AnimalAvatar: React.FC<AnimalAvatarProps> = ({
           alt=""
           className="w-full h-full object-contain drop-shadow-md pointer-events-none"
         />
+      ) : animal.imageUrl ? (
+        <img
+          src={animal.imageUrl}
+          alt={animal.name}
+          className="w-full h-full object-contain drop-shadow-md"
+        />
       ) : (
-{animal.imageUrl ? (
-  <img src={animal.imageUrl} alt={animal.name} className="w-full h-full object-contain drop-shadow-md" />
-) : (
-  <svg ...> ... </svg>
-)}
         <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-md overflow-visible">
           {animal.earStyle === 'mane' && (
             <circle cx="50" cy="52" r="42" fill={animal.accentColor} />
