@@ -1,0 +1,1255 @@
+===FILE: src/index.css
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    font-family: 'Assistant', 'Noto Naskh Arabic', 'Amiri', sans-serif;
+    overscroll-behavior: none;
+  }
+}
+
+.tashkeel-safe {
+  font-family: 'Noto Naskh Arabic', 'Amiri', 'Assistant', serif;
+  line-height: 2.05 !important;
+  padding-top: 0.25em;
+  padding-bottom: 0.25em;
+  overflow: visible !important;
+}
+
+@keyframes animal-bounce {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  45% { transform: translateY(-9px) scale(0.96, 1.05); }
+  55% { transform: translateY(-9px) scale(0.96, 1.05); }
+  85% { transform: translateY(1px) scale(1.04, 0.96); }
+}
+@keyframes animal-wiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-7deg) scale(1.03); }
+  75% { transform: rotate(7deg) scale(1.03); }
+}
+@keyframes animal-hop {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  30% { transform: translateY(-11px) rotate(-4deg); }
+  60% { transform: translateY(-3px) rotate(3deg); }
+}
+@keyframes animal-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-7px); }
+}
+@keyframes animal-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+@keyframes animal-sway {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  25% { transform: translateX(-4px) rotate(-4deg); }
+  75% { transform: translateX(4px) rotate(4deg); }
+}
+@keyframes animal-flap {
+  0%, 100% { transform: translateY(0) scaleX(1); }
+  50% { transform: translateY(-6px) scaleX(1.06); }
+}
+@keyframes animal-bob {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(3px) scaleY(0.93); }
+}
+@keyframes animal-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+@keyframes float-particle {
+  0%, 100% { transform: translateY(0) translateX(0) scale(1); opacity: 0.35; }
+  50% { transform: translateY(-22px) translateX(10px) scale(1.15); opacity: 0.7; }
+}
+@keyframes pop-score {
+  0% { opacity: 0; transform: translateY(12px) scale(0.7); }
+  30% { opacity: 1; transform: translateY(-8px) scale(1.15); }
+  100% { opacity: 0; transform: translateY(-38px) scale(1); }
+}
+
+.anim-bounce { animation: animal-bounce var(--anim-dur, 1.8s) ease-in-out infinite; }
+.anim-wiggle { animation: animal-wiggle var(--anim-dur, 2s) ease-in-out infinite; }
+.anim-hop { animation: animal-hop var(--anim-dur, 1.6s) ease-in-out infinite; }
+.anim-float { animation: animal-float var(--anim-dur, 2.4s) ease-in-out infinite; }
+.anim-pulse { animation: animal-pulse var(--anim-dur, 1.9s) ease-in-out infinite; }
+.anim-sway { animation: animal-sway var(--anim-dur, 2.2s) ease-in-out infinite; }
+.anim-flap { animation: animal-flap var(--anim-dur, 1.4s) ease-in-out infinite; }
+.anim-bob { animation: animal-bob var(--anim-dur, 1.7s) ease-in-out infinite; }
+.anim-blink { transform-box: fill-box; transform-origin: center; animation: animal-blink 3.6s ease-in-out infinite; }
+.anim-particle { animation: float-particle 6s ease-in-out infinite; }
+.anim-pop-score { animation: pop-score 1.3s ease-out forwards; }
+
+.mobile-fit-screen {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+===FILE: src/types.ts
+export type ThemeId = 'middle_east' | 'cyber' | 'detective' | 'classic';
+export type TextDirection = 'rtl' | 'ltr';
+export type FontSizeLevel = 'sm' | 'md' | 'lg' | 'xl';
+
+export type QuestionType =
+  | 'mc'
+  | 'fill_blank'
+  | 'true_false'
+  | 'open_ended'
+  | 'passage'
+  | 'match'
+  | 'reorder'
+  | 'drag_drop'
+  | 'categorize';
+
+export interface Stage {
+  id: string;
+  number: number;
+  name: string;
+  imageUrl?: string;
+}
+
+export interface MCOption {
+  id: string;
+  text: string;
+  imageUrl?: string;
+  isCorrect: boolean;
+}
+
+export interface MatchPair {
+  id: string;
+  left: string;
+  right: string;
+}
+
+export interface CategoryGroup {
+  id: string;
+  name: string;
+  items: string[];
+}
+
+export interface SubQuestion {
+  id: string;
+  type: 'mc' | 'fill_blank' | 'true_false' | 'open_ended';
+  questionText: string;
+  imageUrl?: string;
+  options: MCOption[];
+  multiSelect?: boolean;
+  blankAnswers?: string[];
+  trueFalseAnswer?: boolean;
+  openAcceptedAnswers?: string[];
+  feedback?: string;
+  hint?: string;
+  points: number;
+  timeLimit: number;
+}
+
+export interface Question {
+  id: string;
+  stageId: string;
+  type: QuestionType;
+  questionText: string;
+  imageUrl?: string;
+  points: number;
+  timeLimit: number;
+  feedback?: string;
+  hint?: string;
+  options?: MCOption[];
+  multiSelect?: boolean;
+  blankAnswers?: string[];
+  trueFalseAnswer?: boolean;
+  openAcceptedAnswers?: string[];
+  passageText?: string;
+  subQuestions?: SubQuestion[];
+  matchPairs?: MatchPair[];
+  reorderItems?: string[];
+  dragDropText?: string;
+  dragDropWordIndices?: number[];
+  categories?: CategoryGroup[];
+}
+
+export interface AudioUrls {
+  middle_east?: string;
+  cyber?: string;
+  detective?: string;
+  classic?: string;
+  countdown?: string;
+}
+
+export interface GameRecord {
+  id: string;
+  pin_code: string;
+  title: string;
+  owner_code: string;
+  theme: ThemeId;
+  direction: TextDirection;
+  font_size: FontSizeLevel;
+  audio_urls: AudioUrls;
+  stages: Stage[];
+  questions: Question[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface TeacherPassword {
+  id: string;
+  code: string;
+  label: string;
+  is_admin: boolean;
+  created_at: string;
+}
+
+export type SessionStatus = 'lobby' | 'countdown' | 'question' | 'review' | 'leaderboard' | 'finished';
+
+export interface GameSession {
+  id: string;
+  game_id: string;
+  pin_code: string;
+  mode: 'live' | 'self';
+  status: SessionStatus;
+  current_question_index: number;
+  question_started_at: string | null;
+  selected_theme: ThemeId;
+  created_at: string;
+}
+
+export interface PowerUps {
+  fiftyFifty: number;
+  shield: number;
+  hint: number;
+}
+
+export interface SessionPlayer {
+  id: string;
+  session_id: string;
+  client_token: string;
+  nickname: string;
+  animal_id: number;
+  score: number;
+  coins: number;
+  streak: number;
+  current_question_index: number;
+  powerups: PowerUps;
+  is_removed: boolean;
+  joined_at: string;
+}
+
+export interface PlayerAnswer {
+  id: string;
+  session_id: string;
+  player_id: string;
+  question_id: string;
+  question_index: number;
+  answer_payload: unknown;
+  is_correct: boolean;
+  partial_ratio: number;
+  points_awarded: number;
+  response_time_ms: number;
+  needs_manual_review: boolean;
+  manually_approved: boolean | null;
+  created_at: string;
+}
+
+export interface PlayableItem {
+  id: string;
+  stageId: string;
+  stageNumber: number;
+  stageName: string;
+  stageImageUrl?: string;
+  parentPassageText?: string;
+  parentQuestionTitle?: string;
+  question: Question;
+}
+
+export function flattenPlayableItems(game: GameRecord): PlayableItem[] {
+  const stageMap = new Map<string, Stage>();
+  game.stages.forEach((s) => stageMap.set(s.id, s));
+
+  const items: PlayableItem[] = [];
+  for (const q of game.questions) {
+    const st = stageMap.get(q.stageId) || game.stages[0] || { id: 's1', number: 1, name: 'שלב 1' };
+    if (q.type === 'passage' && q.subQuestions && q.subQuestions.length > 0) {
+      q.subQuestions.forEach((sub, idx) => {
+        const subAsQuestion: Question = {
+          id: `${q.id}__sub_${sub.id}`,
+          stageId: st.id,
+          type: sub.type,
+          questionText: sub.questionText,
+          imageUrl: sub.imageUrl || q.imageUrl,
+          points: sub.points || q.points || 100,
+          timeLimit: sub.timeLimit || q.timeLimit || 20,
+          feedback: sub.feedback || q.feedback,
+          hint: sub.hint || q.hint,
+          options: sub.options,
+          multiSelect: sub.multiSelect,
+          blankAnswers: sub.blankAnswers,
+          trueFalseAnswer: sub.trueFalseAnswer,
+          openAcceptedAnswers: sub.openAcceptedAnswers,
+        };
+        items.push({
+          id: subAsQuestion.id,
+          stageId: st.id,
+          stageNumber: st.number,
+          stageName: st.name,
+          stageImageUrl: st.imageUrl,
+          parentPassageText: q.passageText || '',
+          parentQuestionTitle: q.questionText || `קטע קריאה (${idx + 1}/${q.subQuestions!.length})`,
+          question: subAsQuestion,
+        });
+      });
+    } else {
+      items.push({
+        id: q.id,
+        stageId: st.id,
+        stageNumber: st.number,
+        stageName: st.name,
+        stageImageUrl: st.imageUrl,
+        question: q,
+      });
+    }
+  }
+  return items;
+}
+
+===FILE: src/lib/supabase.ts
+import { createClient } from '@supabase/supabase-js';
+
+export const SUPABASE_URL = 'https://jzlnwdqrworyovzpfzuy.supabase.co';
+export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_1TW4MLWtF1m2sfiW7JcC0Q_g0h214_h';
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  realtime: {
+    params: {
+      eventsPerSecond: 10,
+    },
+  },
+});
+
+export async function uploadImageAsset(file: File, folder: 'questions' | 'options' | 'stages' = 'questions'): Promise<string> {
+  const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
+  const safeName = `${Date.now()}_${Math.random().toString(36).slice(2, 9)}.${ext}`;
+  const filePath = `${folder}/${safeName}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('game-assets')
+    .upload(filePath, file, {
+      cacheControl: '3600',
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error(`שגיאה בהעלאת התמונה: ${uploadError.message}`);
+  }
+
+  const { data } = supabase.storage.from('game-assets').getPublicUrl(filePath);
+  return data.publicUrl;
+}
+
+===FILE: src/data/animals.ts
+export type AnimalAnimationType = 'bounce' | 'wiggle' | 'hop' | 'float' | 'pulse' | 'sway' | 'flap' | 'bob';
+export type EarStyle = 'round' | 'pointed' | 'floppy' | 'long' | 'horn' | 'mane' | 'crest' | 'fin';
+export type SnoutStyle = 'cat' | 'dog' | 'beak' | 'pig' | 'bear' | 'round' | 'trunk' | 'whiskers';
+export type AccessoryStyle = 'none' | 'crown' | 'glasses' | 'scarf' | 'bow' | 'star' | 'leaf' | 'antenna';
+
+export interface AnimalPreset {
+  id: number;
+  name: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  cheekColor: string;
+  earStyle: EarStyle;
+  snoutStyle: SnoutStyle;
+  accessory: AccessoryStyle;
+  animationType: AnimalAnimationType;
+  animationDuration: string;
+}
+
+export const ANIMALS_PRESET: AnimalPreset[] = [
+  { id: 0, name: 'אריה אמיץ', primaryColor: '#F59E0B', secondaryColor: '#FEF3C7', accentColor: '#B45309', cheekColor: '#FCA5A5', earStyle: 'mane', snoutStyle: 'cat', accessory: 'crown', animationType: 'bounce', animationDuration: '1.7s' },
+  { id: 1, name: 'שועל חכם', primaryColor: '#EA580C', secondaryColor: '#FFF7ED', accentColor: '#9A3412', cheekColor: '#FDBA74', earStyle: 'pointed', snoutStyle: 'cat', accessory: 'scarf', animationType: 'wiggle', animationDuration: '1.9s' },
+  { id: 2, name: 'פנדה שלווה', primaryColor: '#F8FAFC', secondaryColor: '#E2E8F0', accentColor: '#1E293B', cheekColor: '#F9A8D4', earStyle: 'round', snoutStyle: 'bear', accessory: 'leaf', animationType: 'bob', animationDuration: '2.1s' },
+  { id: 3, name: 'ינשוף חוקר', primaryColor: '#7C3AED', secondaryColor: '#EDE9FE', accentColor: '#4C1D95', cheekColor: '#FDBA74', earStyle: 'crest', snoutStyle: 'beak', accessory: 'glasses', animationType: 'float', animationDuration: '2.3s' },
+  { id: 4, name: 'ארנב זריז', primaryColor: '#F472B6', secondaryColor: '#FDF2F8', accentColor: '#BE185D', cheekColor: '#FDA4AF', earStyle: 'long', snoutStyle: 'whiskers', accessory: 'bow', animationType: 'hop', animationDuration: '1.4s' },
+  { id: 5, name: 'דולפין שמח', primaryColor: '#0EA5E9', secondaryColor: '#E0F2FE', accentColor: '#0369A1', cheekColor: '#BAE6FD', earStyle: 'fin', snoutStyle: 'round', accessory: 'star', animationType: 'float', animationDuration: '2.0s' },
+  { id: 6, name: 'צפרדע קופצנית', primaryColor: '#22C55E', secondaryColor: '#DCFCE7', accentColor: '#15803D', cheekColor: '#FDA4AF', earStyle: 'round', snoutStyle: 'round', accessory: 'leaf', animationType: 'hop', animationDuration: '1.5s' },
+  { id: 7, name: 'חתלתול סקרן', primaryColor: '#FBBF24', secondaryColor: '#FEF9C3', accentColor: '#92400E', cheekColor: '#FDA4AF', earStyle: 'pointed', snoutStyle: 'whiskers', accessory: 'bow', animationType: 'wiggle', animationDuration: '1.8s' },
+  { id: 8, name: 'כלבלב נאמן', primaryColor: '#D97706', secondaryColor: '#FEF3C7', accentColor: '#78350F', cheekColor: '#FCA5A5', earStyle: 'floppy', snoutStyle: 'dog', accessory: 'scarf', animationType: 'bounce', animationDuration: '1.6s' },
+  { id: 9, name: 'פיל חברותי', primaryColor: '#64748B', secondaryColor: '#E2E8F0', accentColor: '#334155', cheekColor: '#F9A8D4', earStyle: 'floppy', snoutStyle: 'trunk', accessory: 'star', animationType: 'bob', animationDuration: '2.2s' },
+  { id: 10, name: 'פינגווין צונן', primaryColor: '#1E293B', secondaryColor: '#F8FAFC', accentColor: '#0F172A', cheekColor: '#FDA4AF', earStyle: 'fin', snoutStyle: 'beak', accessory: 'scarf', animationType: 'sway', animationDuration: '1.9s' },
+  { id: 11, name: 'קואלה חולמת', primaryColor: '#94A3B8', secondaryColor: '#F1F5F9', accentColor: '#475569', cheekColor: '#F9A8D4', earStyle: 'round', snoutStyle: 'bear', accessory: 'leaf', animationType: 'float', animationDuration: '2.5s' },
+  { id: 12, name: 'חד-קרן קסום', primaryColor: '#EC4899', secondaryColor: '#FCE7F3', accentColor: '#A855F7', cheekColor: '#FDE047', earStyle: 'horn', snoutStyle: 'round', accessory: 'star', animationType: 'bounce', animationDuration: '1.7s' },
+  { id: 13, name: 'טיגריס מהיר', primaryColor: '#F97316', secondaryColor: '#FFEDD5', accentColor: '#1E293B', cheekColor: '#FCA5A5', earStyle: 'round', snoutStyle: 'cat', accessory: 'none', animationType: 'pulse', animationDuration: '1.6s' },
+  { id: 14, name: 'זאב הירח', primaryColor: '#6366F1', secondaryColor: '#E0E7FF', accentColor: '#312E81', cheekColor: '#C7D2FE', earStyle: 'pointed', snoutStyle: 'dog', accessory: 'star', animationType: 'wiggle', animationDuration: '2.0s' },
+  { id: 15, name: 'דוב קוטב', primaryColor: '#E2E8F0', secondaryColor: '#FFFFFF', accentColor: '#475569', cheekColor: '#BAE6FD', earStyle: 'round', snoutStyle: 'bear', accessory: 'scarf', animationType: 'bob', animationDuration: '2.2s' },
+  { id: 16, name: 'קוף שובב', primaryColor: '#92400E', secondaryColor: '#FDE68A', accentColor: '#451A03', cheekColor: '#FCA5A5', earStyle: 'round', snoutStyle: 'round', accessory: 'none', animationType: 'hop', animationDuration: '1.5s' },
+  { id: 17, name: 'תוכי צבעוני', primaryColor: '#EF4444', secondaryColor: '#FEF08A', accentColor: '#16A34A', cheekColor: '#93C5FD', earStyle: 'crest', snoutStyle: 'beak', accessory: 'none', animationType: 'flap', animationDuration: '1.3s' },
+  { id: 18, name: 'דבורה חרוצה', primaryColor: '#EAB308', secondaryColor: '#FEF9C3', accentColor: '#1C1917', cheekColor: '#FCA5A5', earStyle: 'fin', snoutStyle: 'round', accessory: 'antenna', animationType: 'flap', animationDuration: '1.2s' },
+  { id: 19, name: 'פרפר זוהר', primaryColor: '#A855F7', secondaryColor: '#F3E8FF', accentColor: '#6B21A8', cheekColor: '#F9A8D4', earStyle: 'fin', snoutStyle: 'round', accessory: 'antenna', animationType: 'float', animationDuration: '1.8s' },
+  { id: 20, name: 'צב חכם', primaryColor: '#10B981', secondaryColor: '#D1FAE5', accentColor: '#065F46', cheekColor: '#FDE68A', earStyle: 'round', snoutStyle: 'round', accessory: 'glasses', animationType: 'bob', animationDuration: '2.6s' },
+  { id: 21, name: 'דרקון קטן', primaryColor: '#DC2626', secondaryColor: '#FEE2E2', accentColor: '#F59E0B', cheekColor: '#FDBA74', earStyle: 'horn', snoutStyle: 'cat', accessory: 'crown', animationType: 'flap', animationDuration: '1.6s' },
+  { id: 22, name: 'אייל אציל', primaryColor: '#B45309', secondaryColor: '#FEF3C7', accentColor: '#78350F', cheekColor: '#FCA5A5', earStyle: 'horn', snoutStyle: 'dog', accessory: 'leaf', animationType: 'sway', animationDuration: '2.1s' },
+  { id: 23, name: 'חזיר ורוד', primaryColor: '#FB7185', secondaryColor: '#FFE4E6', accentColor: '#BE123C', cheekColor: '#F43F5E', earStyle: 'pointed', snoutStyle: 'pig', accessory: 'bow', animationType: 'bounce', animationDuration: '1.8s' },
+  { id: 24, name: 'כבשה רכה', primaryColor: '#F1F5F9', secondaryColor: '#FFE4E6', accentColor: '#475569', cheekColor: '#FDA4AF', earStyle: 'floppy', snoutStyle: 'round', accessory: 'bow', animationType: 'sway', animationDuration: '2.2s' },
+  { id: 25, name: 'ברווז זהב', primaryColor: '#FACC15', secondaryColor: '#FEF9C3', accentColor: '#EA580C', cheekColor: '#FDBA74', earStyle: 'crest', snoutStyle: 'beak', accessory: 'none', animationType: 'sway', animationDuration: '1.7s' },
+  { id: 26, name: 'תמנון גאון', primaryColor: '#8B5CF6', secondaryColor: '#EDE9FE', accentColor: '#5B21B6', cheekColor: '#F9A8D4', earStyle: 'fin', snoutStyle: 'round', accessory: 'glasses', animationType: 'float', animationDuration: '2.0s' },
+  { id: 27, name: 'קיפוד מחודד', primaryColor: '#78350F', secondaryColor: '#FDE68A', accentColor: '#451A03', cheekColor: '#FCA5A5', earStyle: 'crest', snoutStyle: 'whiskers', accessory: 'leaf', animationType: 'pulse', animationDuration: '1.8s' },
+  { id: 28, name: 'נמר שלג', primaryColor: '#CBD5E1', secondaryColor: '#F8FAFC', accentColor: '#334155', cheekColor: '#93C5FD', earStyle: 'round', snoutStyle: 'cat', accessory: 'none', animationType: 'wiggle', animationDuration: '1.7s' },
+  { id: 29, name: 'פלמינגו רקדן', primaryColor: '#F43F5E', secondaryColor: '#FFE4E6', accentColor: '#9F1239', cheekColor: '#FDA4AF', earStyle: 'crest', snoutStyle: 'beak', accessory: 'crown', animationType: 'sway', animationDuration: '1.6s' },
+  { id: 30, name: 'רקון חשאי', primaryColor: '#475569', secondaryColor: '#E2E8F0', accentColor: '#0F172A', cheekColor: '#FCA5A5', earStyle: 'pointed', snoutStyle: 'whiskers', accessory: 'glasses', animationType: 'wiggle', animationDuration: '1.8s' },
+  { id: 31, name: 'ג׳ירפה גבוהה', primaryColor: '#FBBF24', secondaryColor: '#FEF3C7', accentColor: '#92400E', cheekColor: '#FDBA74', earStyle: 'horn', snoutStyle: 'round', accessory: 'none', animationType: 'bob', animationDuration: '2.1s' },
+  { id: 32, name: 'למה חביבה', primaryColor: '#E7E5E4', secondaryColor: '#FAFAF9', accentColor: '#78716C', cheekColor: '#FDA4AF', earStyle: 'long', snoutStyle: 'dog', accessory: 'scarf', animationType: 'hop', animationDuration: '1.9s' },
+  { id: 33, name: 'עטלף לילי', primaryColor: '#3B0764', secondaryColor: '#E9D5FF', accentColor: '#1E1B4B', cheekColor: '#C084FC', earStyle: 'pointed', snoutStyle: 'cat', accessory: 'star', animationType: 'flap', animationDuration: '1.4s' },
+  { id: 34, name: 'סנאי זריז', primaryColor: '#C2410C', secondaryColor: '#FFEDD5', accentColor: '#7C2D12', cheekColor: '#FDBA74', earStyle: 'pointed', snoutStyle: 'whiskers', accessory: 'leaf', animationType: 'hop', animationDuration: '1.5s' },
+  { id: 35, name: 'כריש גיבור', primaryColor: '#0284C7', secondaryColor: '#E0F2FE', accentColor: '#0C4A6E', cheekColor: '#7DD3FC', earStyle: 'fin', snoutStyle: 'round', accessory: 'crown', animationType: 'pulse', animationDuration: '1.7s' },
+];
+
+===FILE: src/components/AnimalAvatar.tsx
+import React from 'react';
+import { ANIMALS_PRESET } from '../data/animals';
+
+interface AnimalAvatarProps {
+  animalId: number;
+  size?: number;
+  className?: string;
+  animate?: boolean;
+}
+
+export const AnimalAvatar: React.FC<AnimalAvatarProps> = ({
+  animalId,
+  size = 64,
+  className = '',
+  animate = true,
+}) => {
+  const animal = ANIMALS_PRESET[animalId] || ANIMALS_PRESET[0];
+  const animClass = animate ? `anim-${animal.animationType}` : '';
+
+  return (
+    <div
+      className={`inline-flex items-center justify-center select-none ${animClass} ${className}`}
+      style={{
+        width: size,
+        height: size,
+        ['--anim-dur' as string]: animal.animationDuration,
+      }}
+      title={animal.name}
+    >
+      <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-md overflow-visible">
+        {animal.earStyle === 'mane' && <circle cx="50" cy="52" r="42" fill={animal.accentColor} />}
+        {animal.earStyle === 'round' && (
+          <>
+            <circle cx="24" cy="26" r="14" fill={animal.primaryColor} />
+            <circle cx="76" cy="26" r="14" fill={animal.primaryColor} />
+            <circle cx="24" cy="26" r="8" fill={animal.secondaryColor} />
+            <circle cx="76" cy="26" r="8" fill={animal.secondaryColor} />
+          </>
+        )}
+        {animal.earStyle === 'pointed' && (
+          <>
+            <polygon points="16,44 22,12 42,30" fill={animal.primaryColor} />
+            <polygon points="84,44 78,12 58,30" fill={animal.primaryColor} />
+            <polygon points="21,39 24,19 37,30" fill={animal.secondaryColor} />
+            <polygon points="79,39 76,19 63,30" fill={animal.secondaryColor} />
+          </>
+        )}
+        {animal.earStyle === 'long' && (
+          <>
+            <ellipse cx="34" cy="20" rx="9" ry="22" transform="rotate(-12 34 20)" fill={animal.primaryColor} />
+            <ellipse cx="66" cy="20" rx="9" ry="22" transform="rotate(12 66 20)" fill={animal.primaryColor} />
+            <ellipse cx="34" cy="21" rx="5" ry="15" transform="rotate(-12 34 21)" fill={animal.secondaryColor} />
+            <ellipse cx="66" cy="21" rx="5" ry="15" transform="rotate(12 66 21)" fill={animal.secondaryColor} />
+          </>
+        )}
+        {animal.earStyle === 'floppy' && (
+          <>
+            <ellipse cx="14" cy="52" rx="11" ry="21" transform="rotate(15 14 52)" fill={animal.accentColor} />
+            <ellipse cx="86" cy="52" rx="11" ry="21" transform="rotate(-15 86 52)" fill={animal.accentColor} />
+          </>
+        )}
+        {animal.earStyle === 'horn' && (
+          <>
+            <polygon points="44,24 50,2 56,24" fill={animal.accentColor} />
+            <circle cx="24" cy="30" r="9" fill={animal.primaryColor} />
+            <circle cx="76" cy="30" r="9" fill={animal.primaryColor} />
+          </>
+        )}
+        {animal.earStyle === 'crest' && (
+          <path d="M38 22 Q50 4 62 22 L54 26 L50 12 L46 26 Z" fill={animal.accentColor} />
+        )}
+        {animal.earStyle === 'fin' && (
+          <>
+            <path d="M18 46 Q4 38 14 62 Z" fill={animal.accentColor} />
+            <path d="M82 46 Q96 38 86 62 Z" fill={animal.accentColor} />
+            <path d="M44 20 L52 5 L58 22 Z" fill={animal.accentColor} />
+          </>
+        )}
+
+        <circle cx="50" cy="54" r="34" fill={animal.primaryColor} />
+        <ellipse cx="50" cy="64" rx="22" ry="17" fill={animal.secondaryColor} />
+
+        <circle cx="29" cy="60" r="5.5" fill={animal.cheekColor} opacity="0.75" />
+        <circle cx="71" cy="60" r="5.5" fill={animal.cheekColor} opacity="0.75" />
+
+        <g className="anim-blink">
+          <circle cx="37" cy="48" r="5.2" fill="#0F172A" />
+          <circle cx="63" cy="48" r="5.2" fill="#0F172A" />
+          <circle cx="38.8" cy="46.2" r="1.8" fill="#FFFFFF" />
+          <circle cx="64.8" cy="46.2" r="1.8" fill="#FFFFFF" />
+        </g>
+
+        {animal.snoutStyle === 'beak' && (
+          <polygon points="44,54 56,54 50,65" fill="#F59E0B" stroke="#B45309" strokeWidth="1" />
+        )}
+        {animal.snoutStyle === 'pig' && (
+          <g>
+            <ellipse cx="50" cy="60" rx="10" ry="7" fill={animal.cheekColor} />
+            <circle cx="46.5" cy="60" r="1.8" fill="#881337" />
+            <circle cx="53.5" cy="60" r="1.8" fill="#881337" />
+          </g>
+        )}
+        {animal.snoutStyle === 'trunk' && (
+          <path d="M46 56 Q46 76 58 74" fill="none" stroke={animal.primaryColor} strokeWidth="7" strokeLinecap="round" />
+        )}
+        {(animal.snoutStyle === 'cat' || animal.snoutStyle === 'whiskers') && (
+          <g>
+            <polygon points="46,56 54,56 50,61" fill="#F43F5E" />
+            <path d="M43 64 Q47 68 50 63 Q53 68 57 64" fill="none" stroke="#334155" strokeWidth="2" strokeLinecap="round" />
+            {animal.snoutStyle === 'whiskers' && (
+              <g stroke="#475569" strokeWidth="1.5" strokeLinecap="round">
+                <line x1="20" y1="57" x2="33" y2="59" />
+                <line x1="20" y1="63" x2="33" y2="62" />
+                <line x1="80" y1="57" x2="67" y2="59" />
+                <line x1="80" y1="63" x2="67" y2="62" />
+              </g>
+            )}
+          </g>
+        )}
+        {(animal.snoutStyle === 'dog' || animal.snoutStyle === 'bear' || animal.snoutStyle === 'round') && (
+          <g>
+            <ellipse cx="50" cy="57" rx="5.5" ry="4" fill="#1E293B" />
+            <path d="M43 65 Q50 71 57 65" fill="none" stroke="#1E293B" strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+        )}
+
+        {animal.accessory === 'crown' && (
+          <polygon points="36,24 41,11 50,19 59,11 64,24" fill="#FACC15" stroke="#B45309" strokeWidth="1.5" />
+        )}
+        {animal.accessory === 'glasses' && (
+          <g fill="none" stroke="#0F172A" strokeWidth="2.4">
+            <circle cx="37" cy="48" r="8.5" fill="rgba(255,255,255,0.22)" />
+            <circle cx="63" cy="48" r="8.5" fill="rgba(255,255,255,0.22)" />
+            <line x1="45.5" y1="48" x2="54.5" y2="48" />
+          </g>
+        )}
+        {animal.accessory === 'scarf' && (
+          <path d="M26 80 Q50 90 74 80 L70 88 Q50 96 30 88 Z" fill={animal.accentColor} />
+        )}
+        {animal.accessory === 'bow' && (
+          <g fill="#F43F5E">
+            <polygon points="50,79 40,73 40,85" />
+            <polygon points="50,79 60,73 60,85" />
+            <circle cx="50" cy="79" r="3" fill="#BE123C" />
+          </g>
+        )}
+        {animal.accessory === 'star' && (
+          <polygon points="50,10 53,17 60,17 54,21 56,28 50,24 44,28 46,21 40,17 47,17" fill="#FDE047" />
+        )}
+        {animal.accessory === 'leaf' && (
+          <path d="M50 22 Q58 8 68 14 Q62 26 50 22 Z" fill="#22C55E" />
+        )}
+        {animal.accessory === 'antenna' && (
+          <g stroke={animal.accentColor} strokeWidth="2">
+            <line x1="42" y1="22" x2="36" y2="9" />
+            <line x1="58" y1="22" x2="64" y2="9" />
+            <circle cx="36" cy="9" r="3" fill="#FACC15" />
+            <circle cx="64" cy="9" r="3" fill="#FACC15" />
+          </g>
+        )}
+      </svg>
+    </div>
+  );
+};
+
+===FILE: src/data/themes.ts
+import { ThemeId } from '../types';
+
+export interface ThemeConfig {
+  id: ThemeId;
+  name: string;
+  description: string;
+  gradientClass: string;
+  patternSvgUrl: string;
+  glowColorA: string;
+  glowColorB: string;
+  cardBgClass: string;
+  headerBgClass: string;
+  accentBadgeClass: string;
+  bpm: number;
+  scaleFreqs: number[];
+  bassFreqs: number[];
+}
+
+const makePatternDataUri = (svgContent: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(svgContent)}")`;
+
+export const THEMES: Record<ThemeId, ThemeConfig> = {
+  middle_east: {
+    id: 'middle_east',
+    name: 'מסע במזרח התיכון',
+    description: 'חולות זהב, פנסים מנצנצים ואווירת אגדות קסומה',
+    gradientClass: 'bg-gradient-to-br from-[#2b1055] via-[#753a88] to-[#c97b36]',
+    patternSvgUrl: makePatternDataUri(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80">
+        <g fill="none" stroke="#fde68a" stroke-opacity="0.14" stroke-width="1.2">
+          <polygon points="40,5 50,30 75,40 50,50 40,75 30,50 5,40 30,30"/>
+          <circle cx="40" cy="40" r="14"/>
+          <circle cx="0" cy="0" r="8"/><circle cx="80" cy="0" r="8"/>
+          <circle cx="0" cy="80" r="8"/><circle cx="80" cy="80" r="8"/>
+        </g>
+      </svg>`
+    ),
+    glowColorA: 'rgba(251, 191, 36, 0.28)',
+    glowColorB: 'rgba(244, 114, 182, 0.22)',
+    cardBgClass: 'bg-white/95 text-slate-900 border-amber-300/80 shadow-2xl',
+    headerBgClass: 'bg-slate-950/55 border-amber-400/30 text-amber-50',
+    accentBadgeClass: 'bg-amber-400 text-slate-950',
+    bpm: 112,
+    scaleFreqs: [293.66, 311.13, 369.99, 392.0, 440.0, 466.16, 554.37, 587.33],
+    bassFreqs: [146.83, 146.83, 196.0, 155.56],
+  },
+  cyber: {
+    id: 'cyber',
+    name: 'פיענוח קודי צופן בסייבר',
+    description: 'מטריקס ניאון, מעגלים דיגיטליים ואנרגיית הייטק',
+    gradientClass: 'bg-gradient-to-br from-[#020617] via-[#0f172a] to-[#064e3b]',
+    patternSvgUrl: makePatternDataUri(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+        <g fill="none" stroke="#34d399" stroke-opacity="0.16" stroke-width="1">
+          <path d="M0 16 H20 L28 24 H64 M16 0 V28 L24 36 V64"/>
+          <circle cx="28" cy="24" r="3" fill="#34d399" fill-opacity="0.2"/>
+          <rect x="44" y="40" width="8" height="8" rx="1"/>
+        </g>
+      </svg>`
+    ),
+    glowColorA: 'rgba(16, 185, 129, 0.26)',
+    glowColorB: 'rgba(34, 211, 238, 0.24)',
+    cardBgClass: 'bg-slate-900/95 text-slate-50 border-emerald-400/50 shadow-[0_0_30px_rgba(16,185,129,0.2)]',
+    headerBgClass: 'bg-black/65 border-emerald-400/30 text-emerald-100',
+    accentBadgeClass: 'bg-emerald-400 text-slate-950',
+    bpm: 124,
+    scaleFreqs: [261.63, 311.13, 349.23, 392.0, 466.16, 523.25, 622.25],
+    bassFreqs: [130.81, 155.56, 174.61, 196.0],
+  },
+  detective: {
+    id: 'detective',
+    name: 'אתגר בלשי',
+    description: 'רמזים מסתוריים, זכוכית מגדלת ואווירת חקירה לילית',
+    gradientClass: 'bg-gradient-to-br from-[#18181b] via-[#27272a] to-[#451a03]',
+    patternSvgUrl: makePatternDataUri(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72">
+        <g fill="none" stroke="#fbbf24" stroke-opacity="0.11" stroke-width="1.2">
+          <circle cx="24" cy="24" r="10"/>
+          <line x1="31" y1="31" x2="40" y2="40"/>
+          <path d="M52 14 C58 14, 62 18, 62 24 M54 18 C58 18, 58 22, 58 24"/>
+          <rect x="10" y="50" width="14" height="10" rx="2"/>
+        </g>
+      </svg>`
+    ),
+    glowColorA: 'rgba(245, 158, 11, 0.22)',
+    glowColorB: 'rgba(148, 163, 184, 0.16)',
+    cardBgClass: 'bg-stone-50/95 text-stone-900 border-amber-500/70 shadow-2xl',
+    headerBgClass: 'bg-zinc-950/75 border-amber-500/30 text-amber-100',
+    accentBadgeClass: 'bg-amber-500 text-zinc-950',
+    bpm: 104,
+    scaleFreqs: [220.0, 246.94, 261.63, 293.66, 329.63, 369.99, 392.0, 440.0],
+    bassFreqs: [110.0, 146.83, 130.81, 164.81],
+  },
+  classic: {
+    id: 'classic',
+    name: 'קלאסי צבעוני',
+    description: 'חגיגה של צבעים, קצב מהיר ואנרגיית תחרות שמחה',
+    gradientClass: 'bg-gradient-to-br from-[#312e81] via-[#6d28d9] to-[#db2777]',
+    patternSvgUrl: makePatternDataUri(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="70" height="70" viewBox="0 0 70 70">
+        <g fill="#ffffff" fill-opacity="0.09">
+          <circle cx="15" cy="15" r="5"/>
+          <polygon points="50,10 58,24 42,24"/>
+          <rect x="14" y="45" width="10" height="10" rx="2" transform="rotate(20 19 50)"/>
+          <circle cx="54" cy="52" r="4"/>
+        </g>
+      </svg>`
+    ),
+    glowColorA: 'rgba(244, 114, 182, 0.3)',
+    glowColorB: 'rgba(56, 189, 248, 0.25)',
+    cardBgClass: 'bg-white/95 text-slate-900 border-white/60 shadow-2xl',
+    headerBgClass: 'bg-indigo-950/60 border-white/20 text-white',
+    accentBadgeClass: 'bg-yellow-400 text-slate-950',
+    bpm: 120,
+    scaleFreqs: [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33],
+    bassFreqs: [130.81, 110.0, 87.31, 98.0],
+  },
+};
+
+export const KAHOOT_OPTION_COLORS = [
+  { bg: 'bg-rose-600 hover:bg-rose-500 border-rose-800', text: 'text-white', shape: '▲' },
+  { bg: 'bg-blue-600 hover:bg-blue-500 border-blue-800', text: 'text-white', shape: '◆' },
+  { bg: 'bg-amber-500 hover:bg-amber-400 border-amber-700', text: 'text-slate-950', shape: '●' },
+  { bg: 'bg-emerald-600 hover:bg-emerald-500 border-emerald-800', text: 'text-white', shape: '■' },
+  { bg: 'bg-purple-600 hover:bg-purple-500 border-purple-800', text: 'text-white', shape: '★' },
+];
+
+===FILE: src/components/ThemeBackground.tsx
+import React from 'react';
+import { THEMES } from '../data/themes';
+import { ThemeId } from '../types';
+
+interface ThemeBackgroundProps {
+  themeId: ThemeId;
+  children: React.ReactNode;
+  className?: string;
+}
+
+export const ThemeBackground: React.FC<ThemeBackgroundProps> = ({
+  themeId,
+  children,
+  className = '',
+}) => {
+  const theme = THEMES[themeId] || THEMES.classic;
+
+  return (
+    <div className={`relative min-h-screen w-full overflow-x-hidden ${theme.gradientClass} ${className}`}>
+      <div
+        className="pointer-events-none fixed inset-0 z-0 opacity-90"
+        style={{ backgroundImage: theme.patternSvgUrl, backgroundRepeat: 'repeat' }}
+      />
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div
+          className="absolute -top-24 -right-24 w-96 h-96 rounded-full blur-3xl anim-particle"
+          style={{ background: theme.glowColorA }}
+        />
+        <div
+          className="absolute -bottom-24 -left-24 w-[28rem] h-[28rem] rounded-full blur-3xl anim-particle"
+          style={{ background: theme.glowColorB, animationDelay: '2.5s' }}
+        />
+        <div
+          className="absolute top-1/3 left-1/4 w-48 h-48 rounded-full blur-2xl anim-particle opacity-40"
+          style={{ background: theme.glowColorA, animationDelay: '4s' }}
+        />
+      </div>
+      <div className="relative z-10 w-full h-full">{children}</div>
+    </div>
+  );
+};
+
+===FILE: src/lib/audioEngine.ts
+import { THEMES } from '../data/themes';
+import { AudioUrls, ThemeId } from '../types';
+
+class GameAudioEngine {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private musicTimer: number | null = null;
+  private externalAudio: HTMLAudioElement | null = null;
+  private isMuted = false;
+  private volume = 0.45;
+  private currentTheme: ThemeId = 'classic';
+  private customUrls: AudioUrls = {};
+  private step = 0;
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.isMuted ? 0 : this.volume;
+      this.masterGain.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  public unlock() {
+    this.ensureContext();
+  }
+
+  public setCustomUrls(urls?: AudioUrls) {
+    this.customUrls = urls || {};
+  }
+
+  public setVolume(v: number) {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.isMuted ? 0 : this.volume, this.ctx.currentTime, 0.05);
+    }
+    if (this.externalAudio) {
+      this.externalAudio.volume = this.isMuted ? 0 : this.volume;
+    }
+  }
+
+  public getVolume() {
+    return this.volume;
+  }
+
+  public setMuted(mute: boolean) {
+    this.isMuted = mute;
+    this.setVolume(this.volume);
+  }
+
+  public getMuted() {
+    return this.isMuted;
+  }
+
+  public startMusic(themeId: ThemeId) {
+    this.stopMusic();
+    this.currentTheme = themeId;
+    this.unlock();
+
+    const customUrl = this.customUrls[themeId];
+    if (customUrl && customUrl.trim()) {
+      try {
+        this.externalAudio = new Audio(customUrl.trim());
+        this.externalAudio.loop = true;
+        this.externalAudio.volume = this.isMuted ? 0 : this.volume;
+        this.externalAudio.play().catch(() => {
+          this.startSynthLoop();
+        });
+        return;
+      } catch {
+        this.startSynthLoop();
+        return;
+      }
+    }
+
+    this.startSynthLoop();
+  }
+
+  public stopMusic() {
+    if (this.musicTimer !== null) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+    if (this.externalAudio) {
+      this.externalAudio.pause();
+      this.externalAudio.src = '';
+      this.externalAudio = null;
+    }
+  }
+
+  private startSynthLoop() {
+    const theme = THEMES[this.currentTheme] || THEMES.classic;
+    const stepMs = Math.round((60 / theme.bpm / 2) * 1000);
+    this.step = 0;
+
+    this.musicTimer = window.setInterval(() => {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.masterGain || this.isMuted) {
+        this.step = (this.step + 1) % 32;
+        return;
+      }
+
+      const now = ctx.currentTime;
+      const bar = Math.floor(this.step / 8);
+      const beatInBar = this.step % 8;
+
+      const bassFreq = theme.bassFreqs[bar % theme.bassFreqs.length];
+      if (beatInBar === 0 || beatInBar === 3 || beatInBar === 6) {
+        this.playTone(bassFreq, 'triangle', 0.22, 0.28, now);
+      }
+
+      const melodyPattern =
+        bar === 0
+          ? [0, 2, 4, 2, 5, 4, 2, 1]
+          : bar === 1
+          ? [1, 3, 5, 3, 6, 4, 3, 2]
+          : bar === 2
+          ? [2, 4, 6, 5, 4, 3, 2, 0]
+          : [4, 5, 6, 7 % theme.scaleFreqs.length, 5, 4, 2, 0];
+
+      if (beatInBar % 2 === 0 || (bar === 3 && beatInBar >= 4)) {
+        const noteIdx = melodyPattern[beatInBar] % theme.scaleFreqs.length;
+        const oscType: OscillatorType = this.currentTheme === 'cyber' ? 'sawtooth' : 'sine';
+        this.playTone(theme.scaleFreqs[noteIdx], oscType, 0.16, 0.14, now);
+      }
+
+      if (beatInBar === 0 || (bar % 2 === 1 && beatInBar === 4)) {
+        this.playKick(now);
+      }
+      if (beatInBar === 2 || beatInBar === 6 || (bar === 3 && beatInBar === 7)) {
+        this.playHiHat(now, bar === 3 ? 0.08 : 0.045);
+      }
+      if (beatInBar === 4 && bar % 2 === 0) {
+        this.playSnare(now);
+      }
+
+      this.step = (this.step + 1) % 32;
+    }, stepMs);
+  }
+
+  private playTone(freq: number, type: OscillatorType, dur: number, gainPeak: number, startTime: number) {
+    if (!this.ctx || !this.masterGain) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, startTime);
+    g.gain.setValueAtTime(0.001, startTime);
+    g.gain.exponentialRampToValueAtTime(gainPeak, startTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, startTime + dur);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(startTime);
+    osc.stop(startTime + dur + 0.02);
+  }
+
+  private playKick(startTime: number) {
+    if (!this.ctx || !this.masterGain) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(140, startTime);
+    osc.frequency.exponentialRampToValueAtTime(42, startTime + 0.12);
+    g.gain.setValueAtTime(0.35, startTime);
+    g.gain.exponentialRampToValueAtTime(0.001, startTime + 0.14);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(startTime);
+    osc.stop(startTime + 0.15);
+  }
+
+  private playHiHat(startTime: number, level: number) {
+    if (!this.ctx || !this.masterGain) return;
+    const bufferSize = this.ctx.sampleRate * 0.04;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 7000;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(level, startTime);
+    g.gain.exponentialRampToValueAtTime(0.001, startTime + 0.04);
+    noise.connect(filter);
+    filter.connect(g);
+    g.connect(this.masterGain);
+    noise.start(startTime);
+  }
+
+  private playSnare(startTime: number) {
+    this.playHiHat(startTime, 0.12);
+    this.playTone(190, 'triangle', 0.09, 0.14, startTime);
+  }
+
+  public playCountdownBeep(count: number) {
+    if (this.isMuted) return;
+    if (count === 3 && this.customUrls.countdown) {
+      const a = new Audio(this.customUrls.countdown);
+      a.volume = this.volume;
+      a.play().catch(() => {});
+      return;
+    }
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const freq = count > 0 ? 523.25 : 880;
+    this.playTone(freq, 'triangle', count > 0 ? 0.18 : 0.38, 0.35, now);
+  }
+
+  public playCorrect() {
+    if (this.isMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this.playTone(f, 'triangle', 0.16, 0.25, now + i * 0.07);
+    });
+  }
+
+  public playWrong() {
+    if (this.isMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(330, 'sine', 0.18, 0.18, now);
+    this.playTone(260, 'sine', 0.26, 0.16, now + 0.15);
+  }
+
+  public playPowerUp() {
+    if (this.isMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [440, 554.37, 659.25, 880].forEach((f, i) => {
+      this.playTone(f, 'sine', 0.12, 0.2, now + i * 0.045);
+    });
+  }
+
+  public playFanfare() {
+    if (this.isMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [523.25, 523.25, 523.25, 659.25, 783.99, 1046.5];
+    const times = [0, 0.12, 0.24, 0.36, 0.5, 0.68];
+    notes.forEach((f, i) => this.playTone(f, 'triangle', 0.24, 0.28, now + times[i]));
+  }
+}
+
+export const audioEngine = new GameAudioEngine();
+
+===FILE: src/lib/csvHelper.ts
+import { Question, QuestionType, Stage, SubQuestion } from '../types';
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+export function downloadCsvTemplate() {
+  const headers = [
+    'Stage',
+    'Stage_Name',
+    'Type',
+    'Question',
+    'Options',
+    'Correct',
+    'Feedback',
+    'Hint',
+    'Image_URL',
+    'Points',
+    'TimeLimit',
+    'Passage_Text',
+    'Extra',
+  ];
+
+  const rows = [
+    ['1', 'פתיחה והיכרות', 'mc', 'מהי בירת ישראל?', 'תל אביב|ירושלים|חיפה|אילת', 'ירושלים', 'כל הכבוד! ירושלים היא בירת ישראל.', 'עיר הזהב', '', '100', '20', '', ''],
+    ['1', 'פתיחה והיכרות', 'mc', 'סמן את כל המספרים הזוגיים:', '2|5|8|11|14', '2|8|14', 'מצוין! 2, 8 ו-14 הם זוגיים.', 'חפש מספרים המתחלקים ב-2', '', '150', '25', '', 'multi'],
+    ['1', 'פתיחה והיכרות', 'fill_blank', 'השמש זורחת ב___ ושוקעת במערב.', '', 'מזרח|המזרח', 'נכון מאוד!', 'הפוך ממערב', '', '100', '20', '', ''],
+    ['2', 'חקירה מעמיקה', 'true_false', 'האם כדור הארץ סובב סביב השמש?', '', 'TRUE', 'נכון! כדור הארץ מקיף את השמש.', '', '', '100', '15', '', ''],
+    ['2', 'חקירה מעמיקה', 'open_ended', 'הסבר במילים שלך מדוע חשוב לחסוך במים:', '', 'שמירה על משאב טבע|מים נקיים לעתיד', 'תודה על התשובה!', 'חשוב על הטבע והעתיד', '', '150', '30', '', ''],
+    ['2', 'חקירה מעמיקה', 'passage', 'מה צבע הדגל המתואר בקטע?', 'אדום|כחול ולבן|ירוק', 'כחול ולבן', 'קריאה מדויקת!', '', '', '100', '25', 'הדגל התנוסס בגאווה בראש התורן בצבעי כחול ולבן, והילדים הריעו בחצר.', 'p1|mc'],
+    ['2', 'חקירה מעמיקה', 'passage', 'האם הילדים הריעו בחצר?', '', 'TRUE', 'יפה מאוד!', '', '', '100', '20', 'הדגל התנוסס בגאווה בראש התורן בצבעי כחול ולבן, והילדים הריעו בחצר.', 'p1|true_false'],
+    ['3', 'אתגרים מתקדמים', 'match', 'התאם בין מדינה לבירה', 'ישראל:ירושלים|צרפת:פריז|יפן:טוקיו', '', 'התאמה מושלמת!', '', '', '150', '30', '', ''],
+    ['3', 'אתגרים מתקדמים', 'reorder', 'סדר את הימים מהראשון לאחרון', 'ראשון|שני|שלישי|רביעי', '', 'סדר מצוין!', '', '', '120', '25', '', ''],
+    ['3', 'אתגרים מתקדמים', 'drag_drop', 'השלם את המשפט ממחסן המילים', 'הכלב רץ במהירות אל הפארק הירוק', 'במהירות|הפארק', 'דיוק מרשים!', '', '', '150', '25', '', ''],
+    ['3', 'אתגרים מתקדמים', 'categorize', 'מיין את הפריטים לקבוצה המתאימה', 'פירות:תפוח,בננה|ירקות:מלפפון,גזר', '', 'מיון נהדר!', '', '', '150', '30', '', ''],
+  ];
+
+  const escapeCell = (cell: string) => `"${(cell ?? '').replace(/"/g, '""')}"`;
+  const csvContent =
+    '\uFEFF' +
+    [headers.map(escapeCell).join(','), ...rows.map((r) => r.map(escapeCell).join(','))].join('\n');
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'game_questions_template.csv';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function parseCsvRows(text: string): string[][] {
+  const clean = text.replace(/^\uFEFF/, '');
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentCell = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    const next = clean[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        currentCell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        currentCell += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        currentRow.push(currentCell.trim());
+        currentCell = '';
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && next === '\n') i++;
+        currentRow.push(currentCell.trim());
+        if (currentRow.some((c) => c !== '')) rows.push(currentRow);
+        currentRow = [];
+        currentCell = '';
+      } else {
+        currentCell += ch;
+      }
+    }
+  }
+  currentRow.push(currentCell.trim());
+  if (currentRow.some((c) => c !== '')) rows.push(currentRow);
+  return rows;
+}
+
+export function importQuestionsFromCsv(csvText: string): { stages: Stage[]; questions: Question[] } {
+  const rows = parseCsvRows(csvText);
+  if (rows.length < 2) throw new Error('קובץ ה-CSV ריק או לא מכיל שורות שאלות.');
+
+  const headers = rows[0].map((h) => h.toLowerCase());
+  const col = (row: string[], name: string) => {
+    const idx = headers.indexOf(name.toLowerCase());
+    return idx >= 0 ? (row[idx] ?? '').trim() : '';
+  };
+
+  const stageMap = new Map<number, Stage>();
+  const questions: Question[] = [];
+  const passageMap = new Map<string, Question>();
+
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    const stageNum = Math.max(1, parseInt(col(row, 'Stage') || '1', 10) || 1);
+    const stageName = col(row, 'Stage_Name') || `שלב ${stageNum}`;
+    if (!stageMap.has(stageNum)) {
+      stageMap.set(stageNum, { id: `stage_${stageNum}_${uid()}`, number: stageNum, name: stageName });
+    }
+    const stage = stageMap.get(stageNum)!;
+
+    const rawType = (col(row, 'Type') || 'mc').toLowerCase() as QuestionType;
+    const questionText = col(row, 'Question');
+    const optionsRaw = col(row, 'Options');
+    const correctRaw = col(row, 'Correct');
+    const feedback = col(row, 'Feedback');
+    const hint = col(row, 'Hint');
+    const imageUrl = col(row, 'Image_URL');
+    const points = parseInt(col(row, 'Points') || '100', 10) || 100;
+    const timeLimit = parseInt(col(row, 'TimeLimit') || '20', 10) || 20;
+    const passageText = col(row, 'Passage_Text');
+    const extra = col(row, 'Extra');
+
+    if (rawType === 'passage') {
+      const [groupKeyRaw, subTypeRaw] = extra.split('|');
+      const groupKey = `${stageNum}__${groupKeyRaw || passageText.slice(0, 30)}`;
+      const subType = (['mc', 'fill_blank', 'true_false', 'open_ended'].includes(subTypeRaw)
+        ? subTypeRaw
+        : 'mc') as SubQuestion['type'];
+
+      if (!passageMap.has(groupKey)) {
+        const parentQ: Question = {
+          id: uid(),
+          stageId: stage.id,
+          type: 'passage',
+          questionText: 'קטע קריאה והבנה',
+          passageText,
+          imageUrl: imageUrl || undefined,
+          points,
+          timeLimit,
+          subQuestions: [],
+        };
+        passageMap.set(groupKey, parentQ);
+        questions.push(parentQ);
+      }
+
+      const parent = passageMap.get(groupKey)!;
+      const correctSet = new Set(correctRaw.split('|').map((s) => s.trim()).filter(Boolean));
+      const subQ: SubQuestion = {
+        id: uid(),
+        type: subType,
+        questionText,
+        imageUrl: imageUrl || undefined,
+        options: optionsRaw
+          ? optionsRaw.split('|').map((txt) => ({
+              id: uid(),
+              text: txt.trim(),
+              isCorrect: correctSet.has(txt.trim()),
+            }))
+          : [],
+        multiSelect: correctSet.size > 1,
+        blankAnswers: correctRaw.split('|').map((s) => s.trim()).filter(Boolean),
+        trueFalseAnswer: correctRaw.toUpperCase() === 'TRUE' || correctRaw === 'אמת' || correctRaw === 'נכון',
+        openAcceptedAnswers: correctRaw.split('|').map((s) => s.trim()).filter(Boolean),
+        feedback,
+        hint,
+        points,
+        timeLimit,
+      };
+      parent.subQuestions!.push(subQ);
+      continue;
+    }
+
+    const base: Question = {
+      id: uid(),
+      stageId: stage.id,
+      type: rawType,
+      questionText,
+      imageUrl: imageUrl || undefined,
+      points,
+      timeLimit,
+      feedback,
+      hint,
+    };
+
+    if (rawType === 'mc') {
+      const correctSet = new Set(correctRaw.split('|').map((s) => s.trim()).filter(Boolean));
+      base.options = optionsRaw
+        .split('|')
+        .filter((s) => s.trim())
+        .slice(0, 5)
+        .map((txt) => ({
+          id: uid(),
+          text: txt.trim(),
+          isCorrect: correctSet.has(txt.trim()),
+        }));
+      base.multiSelect = extra.toLowerCase().includes('multi') || correctSet.size > 1;
+    } else if (rawType === 'fill_blank') {
+      base.blankAnswers = correctRaw.split('|').map((s) => s.trim()).filter(Boolean);
+    } else if (rawType === 'true_false') {
+      base.trueFalseAnswer = correctRaw.toUpperCase() === 'TRUE' || correctRaw === 'אמת' || correctRaw === 'נכון';
+    } else if (rawType === 'open_ended') {
+      base.openAcceptedAnswers = correctRaw.split('|').map((s) => s.trim()).filter(Boolean);
+    } else if (rawType === 'match') {
+      base.matchPairs = optionsRaw
+        .split('|')
+        .map((pair) => {
+          const [l, rVal] = pair.split(':');
+          return { id: uid(), left: (l || '').trim(), right: (rVal || '').trim() };
+        })
+        .filter((p) => p.left && p.right);
+    } else if (rawType === 'reorder') {
+      base.reorderItems = optionsRaw.split('|').map((s) => s.trim()).filter(Boolean);
+    } else if (rawType === 'drag_drop') {
+      base.dragDropText = optionsRaw || questionText;
+      const words = base.dragDropText.split(/\s+/);
+      const targets = correctRaw.split('|').map((s) => s.trim()).filter(Boolean);
+      const indices: number[] = [];
+      words.forEach((w, idx) => {
+        const cleanW = w.replace(/[.,!?;:״"]/g, '');
+        if (targets.includes(w) || targets.includes(cleanW)) indices.push(idx);
+      });
+      base.dragDropWordIndices = indices;
+    } else if (rawType === 'categorize') {
+      base.categories = optionsRaw
+        .split('|')
+        .map((catStr) => {
+          const [catName, itemsStr] = catStr.split(':');
+          return {
+            id: uid(),
+            name: (catName || '').trim(),
+            items: (itemsStr || '').split(',').map((s) => s.trim()).filter(Boolean),
+          };
+        })
+        .filter((c) => c.name && c.items.length > 0);
+    }
+
+    questions.push(base);
+  }
+
+  const stages = Array.from(stageMap.values()).sort((a, b) => a.number - b.number);
+  return { stages, questions };
+}

@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    font-family: 'Assistant', 'Noto Naskh Arabic', 'Amiri', sans-serif;
+    overscroll-behavior: none;
+  }
+}
+
+.tashkeel-safe {
+  font-family: 'Noto Naskh Arabic', 'Amiri', 'Assistant', serif;
+  line-height: 2.05 !important;
+  padding-top: 0.25em;
+  padding-bottom: 0.25em;
+  overflow: visible !important;
+}
+
+@keyframes animal-bounce {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  45% { transform: translateY(-9px) scale(0.96, 1.05); }
+  55% { transform: translateY(-9px) scale(0.96, 1.05); }
+  85% { transform: translateY(1px) scale(1.04, 0.96); }
+}
+@keyframes animal-wiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-7deg) scale(1.03); }
+  75% { transform: rotate(7deg) scale(1.03); }
+}
+@keyframes animal-hop {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  30% { transform: translateY(-11px) rotate(-4deg); }
+  60% { transform: translateY(-3px) rotate(3deg); }
+}
+@keyframes animal-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-7px); }
+}
+@keyframes animal-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+@keyframes animal-sway {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  25% { transform: translateX(-4px) rotate(-4deg); }
+  75% { transform: translateX(4px) rotate(4deg); }
+}
+@keyframes animal-flap {
+  0%, 100% { transform: translateY(0) scaleX(1); }
+  50% { transform: translateY(-6px) scaleX(1.06); }
+}
+@keyframes animal-bob {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(3px) scaleY(0.93); }
+}
+@keyframes animal-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+@keyframes float-particle {
+  0%, 100% { transform: translateY(0) translateX(0) scale(1); opacity: 0.35; }
+  50% { transform: translateY(-22px) translateX(10px) scale(1.15); opacity: 0.7; }
+}
+@keyframes pop-score {
+  0% { opacity: 0; transform: translateY(12px) scale(0.7); }
+  30% { opacity: 1; transform: translateY(-8px) scale(1.15); }
+  100% { opacity: 0; transform: translateY(-38px) scale(1); }
+}
+
+.anim-bounce { animation: animal-bounce var(--anim-dur, 1.8s) ease-in-out infinite; }
+.anim-wiggle { animation: animal-wiggle var(--anim-dur, 2s) ease-in-out infinite; }
+.anim-hop { animation: animal-hop var(--anim-dur, 1.6s) ease-in-out infinite; }
+.anim-float { animation: animal-float var(--anim-dur, 2.4s) ease-in-out infinite; }
+.anim-pulse { animation: animal-pulse var(--anim-dur, 1.9s) ease-in-out infinite; }
+.anim-sway { animation: animal-sway var(--anim-dur, 2.2s) ease-in-out infinite; }
+.anim-flap { animation: animal-flap var(--anim-dur, 1.4s) ease-in-out infinite; }
+.anim-bob { animation: animal-bob var(--anim-dur, 1.7s) ease-in-out infinite; }
+.anim-blink { transform-box: fill-box; transform-origin: center; animation: animal-blink 3.6s ease-in-out infinite; }
+.anim-particle { animation: float-particle 6s ease-in-out infinite; }
+.anim-pop-score { animation: pop-score 1.3s ease-out forwards; }
+
+.mobile-fit-screen {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
