@@ -22,7 +22,7 @@ import { QuestionRenderer, QuestionSubmissionResult } from './QuestionRenderer';
 import { ANIMALS_PRESET } from '../data/animals';
 import { THEMES } from '../data/themes';
 import { audioEngine } from '../lib/audioEngine';
-import { loadGlobalThemeAudioUrls, supabase } from '../lib/supabase';
+import { loadGlobalThemeAudioUrls, mergeAudioUrls, supabase } from '../lib/supabase';
 import {
   flattenPlayableItems,
   GameRecord,
@@ -209,7 +209,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     const loadedSession = sData as GameSession;
     const loadedPlayer = pData as SessionPlayer;
 
-    audioEngine.setCustomUrls({ ...globalUrls, ...(loadedGame.audio_urls || {}) });
+    audioEngine.setCustomUrls(mergeAudioUrls(globalUrls, loadedGame.audio_urls));
     setGame(loadedGame);
     setSession(loadedSession);
     setPlayer(loadedPlayer);
@@ -445,7 +445,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
         })
       );
 
-      audioEngine.setCustomUrls({ ...globalUrls, ...(loadedGame.audio_urls || {}) });
+      audioEngine.setCustomUrls(mergeAudioUrls(globalUrls, loadedGame.audio_urls));
       setGame(loadedGame);
       setSession(activeSession);
       setPlayer(loadedPlayer);
@@ -923,24 +923,28 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                disabled={qDisabled || player.powerups.fiftyFifty <= 0 || currentItem?.question.type !== 'mc'}
-                onClick={useFiftyFifty}
-                className="px-2 py-0.5 rounded-md bg-purple-500/90 disabled:opacity-35 text-white text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5"
-              >
-                <Wand2 className="w-3 h-3" /> 50/50 ({player.powerups.fiftyFifty})
-              </button>
-              <button
-                type="button"
-                disabled={qDisabled || player.powerups.shield <= 0 || shieldActive}
-                onClick={useShield}
-                className={`px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5 ${
-                  shieldActive ? 'bg-cyan-400 text-slate-950' : 'bg-cyan-600/90 text-white disabled:opacity-35'
-                }`}
-              >
-                <Shield className="w-3 h-3" /> מגן ({player.powerups.shield})
-              </button>
+              {player.powerups.fiftyFifty > 0 && player.score >= 400 && (
+                <button
+                  type="button"
+                  disabled={qDisabled || currentItem?.question.type !== 'mc'}
+                  onClick={useFiftyFifty}
+                  className="px-2 py-0.5 rounded-md bg-purple-500/95 disabled:opacity-35 text-white text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5 shadow"
+                >
+                  <Wand2 className="w-3 h-3" /> 50/50
+                </button>
+              )}
+              {((player.powerups.shield > 0 && player.streak >= 4) || shieldActive) && (
+                <button
+                  type="button"
+                  disabled={qDisabled || shieldActive}
+                  onClick={useShield}
+                  className={`px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5 shadow ${
+                    shieldActive ? 'bg-cyan-400 text-slate-950' : 'bg-cyan-600/95 text-white disabled:opacity-35'
+                  }`}
+                >
+                  <Shield className="w-3 h-3" /> {shieldActive ? 'מגן פעיל ✓' : 'מגן'}
+                </button>
+              )}
             </div>
           </div>
 

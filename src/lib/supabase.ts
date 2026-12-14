@@ -17,8 +17,8 @@ export async function uploadImageAsset(
   folder: 'questions' | 'options' | 'stages' = 'questions'
 ): Promise<string> {
   const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
-  const safeName = `${Date.now()}_${Math.random().toString(36).slice(2, 9)}.${ext}`;
-  const filePath = `${folder}/${safeName}`;
+  const safeName = Date.now() + '_' + Math.random().toString(36).slice(2, 9) + '.' + ext;
+  const filePath = folder + '/' + safeName;
 
   const { error: uploadError } = await supabase.storage
     .from('game-assets')
@@ -28,7 +28,7 @@ export async function uploadImageAsset(
     });
 
   if (uploadError) {
-    throw new Error(`שגיאה בהעלאת התמונה: ${uploadError.message}`);
+    throw new Error('שגיאה בהעלאת התמונה: ' + uploadError.message);
   }
 
   const { data } = supabase.storage.from('game-assets').getPublicUrl(filePath);
@@ -40,7 +40,7 @@ const THEME_AUDIO_CONFIG_PATH = 'theme-audio/config.json';
 export async function loadGlobalThemeAudioUrls(): Promise<AudioUrls> {
   try {
     const { data } = supabase.storage.from('game-assets').getPublicUrl(THEME_AUDIO_CONFIG_PATH);
-    const res = await fetch(`${data.publicUrl}?t=${Date.now()}`, { cache: 'no-store' });
+    const res = await fetch(data.publicUrl + '?t=' + Date.now(), { cache: 'no-store' });
     if (!res.ok) return {};
     return (await res.json()) as AudioUrls;
   } catch {
@@ -50,7 +50,7 @@ export async function loadGlobalThemeAudioUrls(): Promise<AudioUrls> {
 
 export async function saveGlobalThemeAudioUrl(themeId: ThemeId, file: File): Promise<AudioUrls> {
   const ext = file.name.split('.').pop()?.toLowerCase() || 'mp3';
-  const filePath = `theme-audio/${themeId}_${Date.now()}.${ext}`;
+  const filePath = 'theme-audio/' + themeId + '_' + Date.now() + '.' + ext;
 
   const { error: uploadError } = await supabase.storage
     .from('game-assets')
@@ -61,7 +61,7 @@ export async function saveGlobalThemeAudioUrl(themeId: ThemeId, file: File): Pro
     });
 
   if (uploadError) {
-    throw new Error(`שגיאה בהעלאת קובץ המוזיקה: ${uploadError.message}`);
+    throw new Error('שגיאה בהעלאת קובץ המוזיקה: ' + uploadError.message);
   }
 
   const { data } = supabase.storage.from('game-assets').getPublicUrl(filePath);
@@ -72,13 +72,13 @@ export async function saveGlobalThemeAudioUrl(themeId: ThemeId, file: File): Pro
   const { error: cfgErr } = await supabase.storage
     .from('game-assets')
     .upload(THEME_AUDIO_CONFIG_PATH, configBlob, {
-      cacheControl: '60',
+      cacheControl: '0',
       upsert: true,
       contentType: 'application/json',
     });
 
   if (cfgErr) {
-    throw new Error(`שגיאה בשמירת הגדרת המוזיקה: ${cfgErr.message}`);
+    throw new Error('שגיאה בשמירת הגדרת המוזיקה: ' + cfgErr.message);
   }
 
   return updated;
@@ -91,10 +91,25 @@ export async function removeGlobalThemeAudioUrl(themeId: ThemeId): Promise<Audio
 
   const configBlob = new Blob([JSON.stringify(updated)], { type: 'application/json' });
   await supabase.storage.from('game-assets').upload(THEME_AUDIO_CONFIG_PATH, configBlob, {
-    cacheControl: '60',
+    cacheControl: '0',
     upsert: true,
     contentType: 'application/json',
   });
 
   return updated;
+}
+
+export function mergeAudioUrls(globalUrls: AudioUrls, gameUrls?: AudioUrls): AudioUrls {
+  const merged: AudioUrls = {};
+  const keys = ['middle_east', 'cyber', 'detective', 'classic', 'countdown'] as const;
+  for (const k of keys) {
+    const gVal = typeof globalUrls?.[k] === 'string' ? (globalUrls[k] as string).trim() : '';
+    const lVal = typeof gameUrls?.[k] === 'string' ? (gameUrls[k] as string).trim() : '';
+    if (gVal) merged[k] = gVal;
+    else if (lVal) merged[k] = lVal;
+  }
+  if (gameUrls?.showTotalQuestions !== undefined) {
+    merged.showTotalQuestions = gameUrls.showTotalQuestions;
+  }
+  return merged;
 }

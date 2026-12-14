@@ -255,7 +255,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
         theme: draft.theme,
         direction: draft.direction,
         font_size: draft.font_size,
-        audio_urls: draft.audio_urls || { showTotalQuestions: true },
+        audio_urls: { showTotalQuestions: draft.audio_urls?.showTotalQuestions !== false },
         stages: draft.stages,
         questions: draft.questions,
         updated_at: new Date().toISOString(),
@@ -1549,7 +1549,25 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
             </React.Fragment>
           ))}
         </section>
+
+        <div className="flex justify-center pt-4 pb-6">
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="px-6 py-3 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm shadow-2xl border-2 border-slate-900 flex items-center gap-2"
+          >
+            <ArrowUp className="w-4 h-4" /> חזרה לראש הדף
+          </button>
+        </div>
       </div>
+
+      <button
+        type="button"
+        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        className="fixed bottom-4 left-4 z-50 px-4 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm shadow-2xl border-2 border-slate-900 flex items-center gap-1.5"
+      >
+        <ArrowUp className="w-4 h-4" /> לראש הדף
+      </button>
     </ThemeBackground>
   );
 };

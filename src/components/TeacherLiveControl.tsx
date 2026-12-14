@@ -23,7 +23,7 @@ import { AnimalAvatar } from './AnimalAvatar';
 import { QuestionRenderer } from './QuestionRenderer';
 import { THEMES } from '../data/themes';
 import { audioEngine } from '../lib/audioEngine';
-import { loadGlobalThemeAudioUrls, supabase } from '../lib/supabase';
+import { loadGlobalThemeAudioUrls, mergeAudioUrls, supabase } from '../lib/supabase';
 import {
   flattenPlayableItems,
   GameRecord,
@@ -83,7 +83,7 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
   useEffect(() => {
     fetchSessionData();
     loadGlobalThemeAudioUrls().then((globalUrls) => {
-      audioEngine.setCustomUrls({ ...globalUrls, ...(game.audio_urls || {}) });
+      audioEngine.setCustomUrls(mergeAudioUrls(globalUrls, game.audio_urls));
     });
 
     const ch = supabase
@@ -206,7 +206,7 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
     if (playableItems.length === 0) return alert('אין שאלות במשחק!');
     audioEngine.unlock();
     const globalUrls = await loadGlobalThemeAudioUrls();
-    audioEngine.setCustomUrls({ ...globalUrls, ...(game.audio_urls || {}) });
+    audioEngine.setCustomUrls(mergeAudioUrls(globalUrls, game.audio_urls));
     await updateSession({ status: 'countdown', current_question_index: 0 });
   };
 
