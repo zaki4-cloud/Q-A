@@ -1,6 +1,5 @@
 import { AudioUrls, ThemeId } from '../types';
 
-// מנוע אודיו: מנגן קובצי מוזיקת רקע שהמורה העלה לכל אווירה, ושומר על כל צלילי הפידבק והספירה לאחור
 class GameAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -29,7 +28,27 @@ class GameAudioEngine {
   }
 
   public unlock() {
-    this.ensureContext();
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    try {
+      // פולס שקט בתוך לחיצת המשתמש משחרר חסימת שמע אוטומטית בסלולר (iOS/Android)
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {}
+  }
+
+  private withReadyContext(fn: (ctx: AudioContext) => void) {
+    if (this.isMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(() => fn(ctx)).catch(() => {});
+    } else {
+      fn(ctx);
+    }
   }
 
   public setCustomUrls(urls?: AudioUrls) {
@@ -59,7 +78,6 @@ class GameAudioEngine {
     return this.isMuted;
   }
 
-  // מפעיל אך ורק קובץ מוזיקה שהועלה לאווירה זו (ללא מוזיקה סינתטית של המערכת)
   public startMusic(themeId: ThemeId) {
     this.unlock();
     const url = (this.customUrls[themeId] || '').trim();
@@ -68,7 +86,6 @@ class GameAudioEngine {
       return;
     }
 
-    // אם אותו קובץ כבר מתנגן כרגע, לא מתחילים מההתחלה בכל שאלה
     if (this.externalAudio && this.currentPlayingUrl === url && !this.externalAudio.paused) {
       this.externalAudio.volume = this.isMuted ? 0 : this.volume;
       return;
@@ -110,52 +127,58 @@ class GameAudioEngine {
     osc.stop(startTime + dur + 0.02);
   }
 
+  // מוזיקת טיימר קצבית ועולה לספירה לאחור (3..2..1 -> התחלה!)
   public playCountdownBeep(count: number) {
-    if (this.isMuted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const freq = count > 0 ? 523.25 : 880;
-    this.playTone(freq, 'triangle', count > 0 ? 0.18 : 0.38, 0.35, now);
+    this.withReadyContext((ctx) => {
+      const now = ctx.currentTime;
+      if (count > 0) {
+        const baseFreq = count === 3 ? 440 : count === 2 ? 523.25 : 659.25;
+        this.playTone(baseFreq, 'triangle', 0.16, 0.34, now);
+        this.playTone(baseFreq * 1.5, 'sine', 0.1, 0.16, now + 0.25);
+        this.playTone(baseFreq * 1.25, 'sine', 0.1, 0.14, now + 0.5);
+        this.playTone(baseFreq * 1.5, 'sine', 0.08, 0.12, now + 0.75);
+      } else {
+        // אקורד הזנקה חגיגי בסיום הספירה
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          this.playTone(f, 'triangle', 0.28, 0.3, now + i * 0.04);
+        });
+      }
+    });
   }
 
   public playCorrect() {
-    if (this.isMuted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-      this.playTone(f, 'triangle', 0.16, 0.26, now + i * 0.07);
+    this.withReadyContext((ctx) => {
+      const now = ctx.currentTime;
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        this.playTone(f, 'triangle', 0.16, 0.26, now + i * 0.07);
+      });
     });
   }
 
   public playWrong() {
-    if (this.isMuted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    this.playTone(330, 'sine', 0.18, 0.18, now);
-    this.playTone(260, 'sine', 0.26, 0.16, now + 0.15);
+    this.withReadyContext((ctx) => {
+      const now = ctx.currentTime;
+      this.playTone(330, 'sine', 0.18, 0.18, now);
+      this.playTone(260, 'sine', 0.26, 0.16, now + 0.15);
+    });
   }
 
   public playPowerUp() {
-    if (this.isMuted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    [440, 554.37, 659.25, 880].forEach((f, i) => {
-      this.playTone(f, 'sine', 0.12, 0.22, now + i * 0.045);
+    this.withReadyContext((ctx) => {
+      const now = ctx.currentTime;
+      [440, 554.37, 659.25, 880].forEach((f, i) => {
+        this.playTone(f, 'sine', 0.12, 0.22, now + i * 0.045);
+      });
     });
   }
 
   public playFanfare() {
-    if (this.isMuted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const notes = [523.25, 523.25, 523.25, 659.25, 783.99, 1046.5];
-    const times = [0, 0.12, 0.24, 0.36, 0.5, 0.68];
-    notes.forEach((f, i) => this.playTone(f, 'triangle', 0.24, 0.28, now + times[i]));
+    this.withReadyContext((ctx) => {
+      const now = ctx.currentTime;
+      const notes = [523.25, 523.25, 523.25, 659.25, 783.99, 1046.5];
+      const times = [0, 0.12, 0.24, 0.36, 0.5, 0.68];
+      notes.forEach((f, i) => this.playTone(f, 'triangle', 0.24, 0.28, now + times[i]));
+    });
   }
 }
 

@@ -985,7 +985,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
           )}
 
           {currentItem ? (
-            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
               <div className="my-auto w-full min-w-0">
                 <QuestionRenderer
                   question={currentItem.question}
@@ -1006,7 +1006,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
 
           {(feedbackBanner || (session.mode === 'live' && session.status === 'review')) && (
             <div
-              className={`shrink-0 mt-1.5 rounded-xl p-2 sm:p-3 border-2 flex flex-wrap items-center justify-between gap-2 ${
+              className={`shrink-0 mt-1 rounded-xl p-1.5 sm:p-2.5 border-2 flex flex-wrap items-center justify-between gap-1.5 max-h-[30dvh] overflow-y-auto ${
                 feedbackBanner?.isCorrect
                   ? 'bg-emerald-100 border-emerald-400 text-emerald-950'
                   : feedbackBanner?.partialRatio && feedbackBanner.partialRatio > 0
@@ -1015,8 +1015,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
               }`}
             >
               <div className="min-w-0 flex-1">
-                <div className="font-black text-xs sm:text-base flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 shrink-0" />
+                <div className={`font-black flex items-center gap-1.5 ${(feedbackBanner?.teacherFeedback?.length || 0) > 65 ? 'text-[11px] sm:text-sm' : 'text-xs sm:text-base'}`}>
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {feedbackBanner
                       ? feedbackBanner.isCorrect
@@ -1030,12 +1030,14 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
                   </span>
                 </div>
                 {feedbackBanner && !feedbackBanner.isCorrect && feedbackBanner.correctSummary && (
-                  <div className="text-xs font-bold mt-0.5 tashkeel-safe">
+                  <div className={`font-bold mt-0.5 break-words ${feedbackBanner.correctSummary.length > 55 ? 'text-[10px] sm:text-xs leading-snug' : 'text-xs tashkeel-safe'}`}>
                     התשובה הנכונה: {feedbackBanner.correctSummary}
                   </div>
                 )}
                 {feedbackBanner?.teacherFeedback && (
-                  <div className="text-[11px] sm:text-xs opacity-90 mt-0.5 tashkeel-safe">{feedbackBanner.teacherFeedback}</div>
+                  <div className={`opacity-95 mt-0.5 break-words ${feedbackBanner.teacherFeedback.length > 65 ? 'text-[10px] sm:text-xs leading-snug' : 'text-[11px] sm:text-xs tashkeel-safe'}`}>
+                    {feedbackBanner.teacherFeedback}
+                  </div>
                 )}
               </div>
 

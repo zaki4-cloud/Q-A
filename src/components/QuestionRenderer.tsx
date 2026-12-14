@@ -414,7 +414,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
               const reviewClass =
                 mode === 'review'
                   ? opt.isCorrect
-                    ? 'ring-4 ring-emerald-400 !border-4 !border-white shadow-[0_0_24px_rgba(16,185,129,0.95)] scale-[1.02] brightness-110 z-10'
+                    ? 'ring-4 ring-orange-400 !border-4 !border-orange-200 shadow-[0_0_26px_rgba(249,115,22,0.95)] scale-[1.02] brightness-110 z-10'
                     : 'opacity-35 grayscale-[35%]'
                   : isSelected
                   ? 'ring-4 ring-white scale-[1.01]'
@@ -441,7 +441,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                       <img src={opt.imageUrl} alt="" className="w-8 h-8 sm:w-11 sm:h-11 rounded-lg object-cover bg-white" />
                     )}
                     {mode === 'review' && opt.isCorrect && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white text-emerald-800 text-[10px] sm:text-xs font-black shadow">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white text-orange-700 border border-orange-300 text-[10px] sm:text-xs font-black shadow">
                         <CheckCircle2 className="w-3.5 h-3.5" /> נכונה
                       </span>
                     )}
@@ -859,7 +859,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
       )}
 
       {mode === 'review' && correctAnswerSummary && (
-        <div className="mt-1 px-3 py-2 rounded-xl bg-emerald-100 border-2 border-emerald-400 text-emerald-950 font-bold text-xs sm:text-sm flex items-center gap-2 tashkeel-safe">
+        <div className={`mt-1 px-2.5 py-1.5 rounded-xl bg-emerald-100 border-2 border-emerald-400 text-emerald-950 font-bold flex items-center gap-2 ${correctAnswerSummary.length > 60 ? 'text-[11px] sm:text-xs leading-snug' : 'text-xs sm:text-sm tashkeel-safe'}`}>
           <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
           <span>התשובה הנכונה: {correctAnswerSummary}</span>
         </div>
