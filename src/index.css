@@ -9,11 +9,12 @@
   }
 }
 
+/* פונט מודרני אחיד (Assistant) עם נפילה נקייה לערבית מנוקדת (Noto Naskh Arabic) */
 .tashkeel-safe {
-  font-family: 'Noto Naskh Arabic', 'Amiri', 'Assistant', serif;
-  line-height: 1.95 !important;
-  padding-top: 0.15em;
-  padding-bottom: 0.15em;
+  font-family: 'Assistant', 'Noto Naskh Arabic', 'Amiri', sans-serif;
+  line-height: 1.78 !important;
+  padding-top: 0.12em;
+  padding-bottom: 0.12em;
   overflow: visible !important;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -70,8 +71,8 @@
   100% { opacity: 0; transform: translateY(-38px) scale(1); }
 }
 @keyframes level-up-burst {
-  0% { opacity: 0; transform: scale(0.55) translateY(20px); }
-  45% { opacity: 1; transform: scale(1.07) translateY(-4px); }
+  0% { opacity: 0; transform: scale(0.6) translateY(16px); }
+  45% { opacity: 1; transform: scale(1.05) translateY(-3px); }
   100% { opacity: 1; transform: scale(1) translateY(0); }
 }
 

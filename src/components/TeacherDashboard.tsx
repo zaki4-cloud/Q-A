@@ -22,7 +22,7 @@ import { ThemeBackground } from './ThemeBackground';
 import { TeacherLiveControl } from './TeacherLiveControl';
 import { THEMES } from '../data/themes';
 import { downloadCsvTemplate, importQuestionsFromCsv } from '../lib/csvHelper';
-import { supabase, uploadImageAsset } from '../lib/supabase';
+import { loadGlobalThemeAudioUrls, removeGlobalThemeAudioUrl, saveGlobalThemeAudioUrl, supabase, uploadImageAsset } from '../lib/supabase';
 import {
   AudioUrls,
   FontSizeLevel,
@@ -122,6 +122,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [showAudioModal, setShowAudioModal] = useState(false);
+  const [globalAudioUrls, setGlobalAudioUrls] = useState<AudioUrls>({});
+  const [audioUploadingTheme, setAudioUploadingTheme] = useState<ThemeId | null>(null);
 
   const [liveContext, setLiveContext] = useState<{ game: GameRecord; session: GameSession } | null>(null);
 
@@ -170,6 +172,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
 
   useEffect(() => {
     loadWorkspace();
+    loadGlobalThemeAudioUrls().then(setGlobalAudioUrls);
   }, [authCode, isAdmin]);
 
   const addExtraPassword = async () => {
@@ -649,7 +652,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
               onClick={() => setShowAudioModal((s) => !s)}
               className="px-3 py-2 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-900 font-bold text-xs sm:text-sm flex items-center gap-1"
             >
-              <Music className="w-4 h-4" /> קבצי MP3 מותאמים
+              <Music className="w-4 h-4" /> העלאת מוזיקה לאווירות
             </button>
 
             <span className="text-xs font-mono bg-slate-100 px-2.5 py-1.5 rounded-lg text-slate-700">
@@ -658,21 +661,63 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
           </div>
 
           {showAudioModal && (
-            <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              {(['middle_east', 'cyber', 'detective', 'classic', 'countdown'] as const).map((k) => (
-                <input
-                  key={k}
-                  value={(draft.audio_urls as Record<string, string | boolean | undefined>)[k] as string || ''}
-                  onChange={(e) =>
-                    setDraft((p) => ({
-                      ...p,
-                      audio_urls: { ...(p.audio_urls || {}), [k]: e.target.value } as AudioUrls,
-                    }))
-                  }
-                  placeholder={`קישור MP3 ל-${k} (אופציונלי - יש מנוע מובנה)`}
-                  className="rounded-lg border px-2.5 py-1.5 bg-white"
-                />
-              ))}
+            <div className="p-3 sm:p-4 rounded-2xl bg-purple-50 border-2 border-purple-200 flex flex-col gap-2.5 text-xs sm:text-sm">
+              <div className="font-extrabold text-purple-950">
+                העלאת קובץ מוזיקת רקע לפי אווירה (נשמר בענן אוטומטית לכל המשחקים באותה אווירה):
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {(['middle_east', 'cyber', 'detective', 'classic'] as ThemeId[]).map((tId) => {
+                  const currentUrl = globalAudioUrls[tId];
+                  const isUp = audioUploadingTheme === tId;
+                  return (
+                    <div key={tId} className="bg-white p-2.5 rounded-xl border border-purple-200 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-slate-900">{THEMES[tId].name}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {currentUrl ? '✓ הועלה קובץ מוזיקה פעיל' : 'ללא מוזיקת רקע (שקט)'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <label className="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs cursor-pointer">
+                          {isUp ? 'מעלה...' : currentUrl ? 'החלף קובץ' : 'העלה MP3'}
+                          <input
+                            type="file"
+                            accept="audio/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              try {
+                                setAudioUploadingTheme(tId);
+                                const updated = await saveGlobalThemeAudioUrl(tId, file);
+                                setGlobalAudioUrls(updated);
+                              } catch (err) {
+                                alert((err as Error).message);
+                              } finally {
+                                setAudioUploadingTheme(null);
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                        {currentUrl && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const updated = await removeGlobalThemeAudioUrl(tId);
+                              setGlobalAudioUrls(updated);
+                            }}
+                            className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100"
+                            title="הסר קובץ מוזיקה"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </section>

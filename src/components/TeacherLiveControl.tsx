@@ -23,7 +23,7 @@ import { AnimalAvatar } from './AnimalAvatar';
 import { QuestionRenderer } from './QuestionRenderer';
 import { THEMES } from '../data/themes';
 import { audioEngine } from '../lib/audioEngine';
-import { supabase } from '../lib/supabase';
+import { loadGlobalThemeAudioUrls, supabase } from '../lib/supabase';
 import {
   flattenPlayableItems,
   GameRecord,
@@ -59,7 +59,8 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
 
   const playableItems = useMemo(() => flattenPlayableItems(game), [game]);
   const currentItem = playableItems[session.current_question_index];
-  const theme = THEMES[session.selected_theme || game.theme] || THEMES.classic;
+  const activeThemeId = session.selected_theme || game.theme;
+  const theme = THEMES[activeThemeId] || THEMES.classic;
   const joinUrl = `${window.location.origin}/?pin=${game.pin_code}`;
 
   const fetchSessionData = async () => {
@@ -81,7 +82,9 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
 
   useEffect(() => {
     fetchSessionData();
-    audioEngine.setCustomUrls(game.audio_urls);
+    loadGlobalThemeAudioUrls().then((globalUrls) => {
+      audioEngine.setCustomUrls({ ...globalUrls, ...(game.audio_urls || {}) });
+    });
 
     const ch = supabase
       .channel(`teacher_live_${session.id}`)
@@ -106,7 +109,13 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
     };
   }, [session.id]);
 
-  // ספירה לאחור 3..2..1 -> התחלה
+  // הפעלת מוזיקת האווירה שהועלתה בענן ברגע שהמשחק פעיל
+  useEffect(() => {
+    if (session.status === 'question' || session.status === 'review' || session.status === 'leaderboard') {
+      audioEngine.startMusic(activeThemeId);
+    }
+  }, [session.status, activeThemeId]);
+
   useEffect(() => {
     if (session.status !== 'countdown') return;
     setCountdownNum(3);
@@ -122,7 +131,6 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
     }, 2000);
     const t3 = window.setTimeout(async () => {
       audioEngine.playCountdownBeep(0);
-      audioEngine.startMusic(session.selected_theme || game.theme);
       await updateSession({
         status: 'question',
         current_question_index: 0,
@@ -137,7 +145,6 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
     };
   }, [session.status]);
 
-  // טיימר שאלה חיה מבוסס זמן מקומי (חוסן מהפרשי שעון)
   useEffect(() => {
     if (session.status !== 'question' || !currentItem || session.mode !== 'live') return;
     const limit = currentItem.question.timeLimit || 20;
@@ -164,7 +171,6 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
     [answers, currentItem?.id]
   );
 
-  // חשיפה אוטומטית כשכל המשתתפים ענו
   useEffect(() => {
     if (
       session.mode === 'live' &&
@@ -199,6 +205,8 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
   const startLiveGame = async () => {
     if (playableItems.length === 0) return alert('אין שאלות במשחק!');
     audioEngine.unlock();
+    const globalUrls = await loadGlobalThemeAudioUrls();
+    audioEngine.setCustomUrls({ ...globalUrls, ...(game.audio_urls || {}) });
     await updateSession({ status: 'countdown', current_question_index: 0 });
   };
 
@@ -325,7 +333,7 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
   }, [answers, players, playableItems]);
 
   return (
-    <ThemeBackground themeId={session.selected_theme || game.theme} className="p-3 sm:p-6">
+    <ThemeBackground themeId={activeThemeId} className="p-3 sm:p-6">
       <div className="max-w-6xl mx-auto flex flex-col gap-4">
         <header className={`rounded-2xl border backdrop-blur-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${theme.headerBgClass}`}>
           <div className="flex items-center gap-3 min-w-0">
@@ -575,7 +583,6 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
                   </div>
                 </div>
 
-                {/* בזמן השאלה mode="play" כדי שלא תסומן התשובה הנכונה מראש! */}
                 <QuestionRenderer
                   question={currentItem.question}
                   parentPassageText={currentItem.parentPassageText}
