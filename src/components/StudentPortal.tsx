@@ -3,6 +3,7 @@ import confetti from 'canvas-confetti';
 import {
   AlertCircle,
   Award,
+  CheckCircle2,
   Coins,
   Flame,
   HelpCircle,
@@ -27,6 +28,7 @@ import {
   GameRecord,
   GameSession,
   PlayerAnswer,
+  Question,
   SessionPlayer,
   ThemeId,
 } from '../types';
@@ -62,6 +64,31 @@ function getOrCreateClientToken(): string {
   return tok;
 }
 
+function getCorrectAnswerText(q: Question): string {
+  switch (q.type) {
+    case 'mc':
+      return (q.options || []).filter((o) => o.isCorrect).map((o) => o.text).join(' | ');
+    case 'fill_blank':
+      return (q.blankAnswers || []).filter(Boolean).join(' / ');
+    case 'true_false':
+      return q.trueFalseAnswer ? 'נכון (אמת)' : 'לא נכון (שקר)';
+    case 'open_ended':
+      return (q.openAcceptedAnswers || []).filter(Boolean).join(' / ') || 'נבדק ע״י המורה';
+    case 'match':
+      return (q.matchPairs || []).map((p) => `${p.left} ↔ ${p.right}`).join(' | ');
+    case 'reorder':
+      return (q.reorderItems || []).join(' → ');
+    case 'drag_drop': {
+      const toks = (q.dragDropText || '').split(/\s+/).filter(Boolean);
+      return (q.dragDropWordIndices || []).map((i) => toks[i]).filter(Boolean).join(' , ');
+    }
+    case 'categorize':
+      return (q.categories || []).map((c) => `${c.name}: ${c.items.join(', ')}`).join(' | ');
+    default:
+      return '';
+  }
+}
+
 export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', onBackHome }) => {
   const [pinInput, setPinInput] = useState(initialPin);
   const [nickname, setNickname] = useState('');
@@ -71,14 +98,12 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
   const [joinError, setJoinError] = useState('');
   const [joining, setJoining] = useState(false);
 
-  // מצב משחק פעיל
   const [game, setGame] = useState<GameRecord | null>(null);
   const [session, setSession] = useState<GameSession | null>(null);
   const [player, setPlayer] = useState<SessionPlayer | null>(null);
   const [allPlayers, setAllPlayers] = useState<SessionPlayer[]>([]);
   const [myAnswers, setMyAnswers] = useState<PlayerAnswer[]>([]);
 
-  // מצב מקומי לשאלה
   const [selfIndex, setSelfIndex] = useState<number>(0);
   const [countdownNum, setCountdownNum] = useState<number>(3);
   const [timeLeft, setTimeLeft] = useState<number>(20);
@@ -92,22 +117,19 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     needsReview?: boolean;
   } | null>(null);
 
-  // אנימציית מעבר שלב
   const [stageTransition, setStageTransition] = useState<{ stageNum: number; stageName: string } | null>(null);
   const prevStageIdRef = useRef<string | null>(null);
 
-  // כוחות-על
   const [hiddenOptionIds, setHiddenOptionIds] = useState<string[]>([]);
   const [shieldActive, setShieldActive] = useState<boolean>(false);
   const [showHintActive, setShowHintActive] = useState<boolean>(false);
 
-  // חלון "במה טעיתי" + אודיו
   const [showMistakesModal, setShowMistakesModal] = useState(false);
   const [muted, setMuted] = useState(audioEngine.getMuted());
-  const [volume, setVolume] = useState(audioEngine.getVolume());
 
   const localQStartRef = useRef<number>(Date.now());
   const autoAdvanceTimerRef = useRef<number | null>(null);
+  const stageTimerRef = useRef<number | null>(null);
   const lastLiveQKeyRef = useRef<string>('');
 
   const playableItems = useMemo(() => (game ? flattenPlayableItems(game) : []), [game]);
@@ -117,7 +139,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     session?.mode === 'self' ? personalTheme : session?.selected_theme || game?.theme || 'classic';
   const theme = THEMES[activeThemeId] || THEMES.classic;
 
-  // בדיקה אוטומטית של מצב המשחק כשמזינים 6 ספרות (כדי להציג בחירת אווירה בתרגול אישי)
   useEffect(() => {
     const clean = pinInput.trim();
     if (clean.length !== 6) {
@@ -141,7 +162,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
       });
   }, [pinInput]);
 
-  // מנגנון התאוששות מריענון (Session Recovery)
   useEffect(() => {
     const raw = localStorage.getItem(STORAGE_ACTIVE_SESSION);
     if (!raw) return;
@@ -190,7 +210,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     audioEngine.setCustomUrls(loadedGame.audio_urls);
   };
 
-  // סנכרון Realtime + גיבוי Polling כל 1.5 שניות כדי ששאלות וטיימרים לעולם לא ייתקעו
   useEffect(() => {
     if (!session?.id || !player?.id) return;
 
@@ -213,10 +232,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
       }
       if (myP) setPlayer(myP as SessionPlayer);
       if (pList) setAllPlayers(pList as SessionPlayer[]);
-      if (sData) {
-        const nextSess = sData as GameSession;
-        setSession(nextSess);
-      }
+      if (sData) setSession(sData as GameSession);
     };
 
     syncAll();
@@ -242,7 +258,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     };
   }, [session?.id, player?.id]);
 
-  // איפוס מצב מקומי בכל מעבר שאלה חדשה + בדיקת מעבר שלב
+  // איפוס מצב מקומי בכל מעבר שאלה + מעבר שלב מורחב ל-4.2 שניות (תיקון 1)
   useEffect(() => {
     if (!currentItem) return;
     const key = `${activeIndex}_${session?.mode === 'live' ? session.status : 'self'}`;
@@ -261,14 +277,12 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
       setStageTransition({ stageNum: currentItem.stageNumber, stageName: currentItem.stageName });
       audioEngine.playPowerUp();
       confetti({ particleCount: 55, spread: 60, origin: { y: 0.65 } });
-      const t = window.setTimeout(() => setStageTransition(null), 2200);
-      prevStageIdRef.current = currentItem.stageId;
-      return () => clearTimeout(t);
+      if (stageTimerRef.current) clearTimeout(stageTimerRef.current);
+      stageTimerRef.current = window.setTimeout(() => setStageTransition(null), 4200);
     }
     prevStageIdRef.current = currentItem.stageId;
   }, [activeIndex, session?.status, currentItem?.id]);
 
-  // ספירה לאחור 3..2..1 במצב חי
   useEffect(() => {
     if (session?.status !== 'countdown') return;
     setCountdownNum(3);
@@ -292,7 +306,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     };
   }, [session?.status]);
 
-  // טיימר מקומי במצב כיתתי חי (חסין מהפרשי שעון)
   useEffect(() => {
     if (!session || session.mode !== 'live' || session.status !== 'question' || !currentItem) return;
     const limit = currentItem.question.timeLimit || 20;
@@ -306,7 +319,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     return () => clearInterval(interval);
   }, [session?.status, session?.current_question_index, currentItem?.id]);
 
-  // מוזיקת סיום + קונפטי
   useEffect(() => {
     if (!session || !game) return;
     const finishedLive = session.mode === 'live' && session.status === 'finished';
@@ -351,7 +363,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
 
       let activeSession = sessList?.[0] as GameSession | undefined;
       if (!activeSession || activeSession.status === 'finished') {
-        // יצירת סשן אישי אם אין סשן פעיל
         const { data: newSess, error: nsErr } = await supabase
           .from('game_sessions')
           .insert({
@@ -418,6 +429,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
 
   const exitGame = () => {
     if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
+    if (stageTimerRef.current) clearTimeout(stageTimerRef.current);
     audioEngine.stopMusic();
     localStorage.removeItem(STORAGE_ACTIVE_SESSION);
     setGame(null);
@@ -515,15 +527,14 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
       needsReview: res.needsManualReview,
     });
 
-    // תיקון 5: מעבר אוטומטי לשאלה הבאה בתרגול אישי אחרי 2.2 שניות
+    // תיקון 1: הארכת זמן הודעת הפידבק ל-4.2 שניות (+2 שניות)
     if (session.mode === 'self') {
       autoAdvanceTimerRef.current = window.setTimeout(() => {
         advanceSelfQuestion();
-      }, 2200);
+      }, 4200);
     }
   };
 
-  // הפעלת כוחות-על
   const useFiftyFifty = async () => {
     if (!player || !currentItem || player.powerups.fiftyFifty <= 0 || currentItem.question.type !== 'mc') return;
     const wrongOpts = (currentItem.question.options || []).filter((o) => !o.isCorrect).slice(0, 2);
@@ -553,7 +564,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     await supabase.from('session_players').update({ powerups: nextPu }).eq('id', player.id);
   };
 
-  // 1. מסך כניסה
+  // 1. מסך כניסה (גלילה תקינה במובייל)
   if (!game || !session || !player) {
     return (
       <ThemeBackground themeId={personalTheme} className="flex flex-col items-center p-3 sm:p-6">
@@ -594,7 +605,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
             </div>
           </div>
 
-          {/* בחירת אווירת משחק (מאופשרת בתרגול אישי או לפני הזנת קוד) */}
           {detectedMode !== 'live' && (
             <div>
               <label className="text-xs font-bold text-slate-600 block mb-1.5">{STUDENT_SCREEN_TEXTS.themeLabel}</label>
@@ -617,7 +627,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
             </div>
           )}
 
-          {/* תיקון 10: בחירת דמות מתוך 36 חיות ללא תיאור טקסט */}
           <div>
             <label className="text-xs font-bold text-slate-600 block mb-1.5">{STUDENT_SCREEN_TEXTS.animalLabel}</label>
             <div className="grid grid-cols-6 sm:grid-cols-9 gap-1.5 max-h-48 overflow-y-auto p-1.5 rounded-2xl bg-slate-100 border border-slate-200">
@@ -652,7 +661,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     );
   }
 
-  // חישוב דירוג ומצב סיום
   const sortedPlayers = [...allPlayers].sort((a, b) => b.score - a.score);
   const myRank = sortedPlayers.findIndex((p) => p.id === player.id) + 1;
   const isFinished =
@@ -661,11 +669,11 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
   const showTotalQuestions = game.audio_urls?.showTotalQuestions !== false;
   const totalStages = Math.max(1, game.stages.length);
 
-  // 2. מסך לובי המתנה במצב חי
+  // 2. לובי המתנה
   if (session.mode === 'live' && session.status === 'lobby') {
     return (
-      <ThemeBackground themeId={activeThemeId} className="flex items-center justify-center p-4">
-        <div className={`w-full max-w-md rounded-3xl border p-8 text-center flex flex-col items-center gap-4 ${theme.cardBgClass}`}>
+      <ThemeBackground themeId={activeThemeId} className="flex flex-col items-center p-4">
+        <div className={`my-auto w-full max-w-md rounded-3xl border p-8 text-center flex flex-col items-center gap-4 ${theme.cardBgClass}`}>
           <AnimalAvatar animalId={player.animal_id} size={96} />
           <h2 className="text-3xl font-black">{player.nickname}</h2>
           <p className="font-bold opacity-80">התחברות הצליחה! ממתינים לתחילת המשחק...</p>
@@ -680,11 +688,11 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     );
   }
 
-  // 3. ספירה לאחור 3..2..1 (תיקון 8: ניסוח ניטרלי "מתחילים!")
+  // 3. ספירה לאחור
   if (session.mode === 'live' && session.status === 'countdown') {
     return (
-      <ThemeBackground themeId={activeThemeId} className="flex items-center justify-center p-4">
-        <div className={`w-full max-w-md rounded-3xl border p-10 text-center ${theme.cardBgClass}`}>
+      <ThemeBackground themeId={activeThemeId} className="flex flex-col items-center p-4">
+        <div className={`my-auto w-full max-w-md rounded-3xl border p-10 text-center ${theme.cardBgClass}`}>
           <div className="text-2xl font-extrabold mb-3">מתחילים!</div>
           <div className="text-8xl font-black text-indigo-600 animate-bounce">{countdownNum}</div>
         </div>
@@ -692,12 +700,12 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     );
   }
 
-  // 4. מסך סיכום + פודיום + במה טעיתי
+  // 4. מסך סיכום + סקירת "במה טעיתי?" עם התשובה הנכונה וגלילה (תיקון 5)
   if (isFinished) {
     const wrongAnswers = myAnswers.filter((a) => !a.is_correct && a.manually_approved !== true);
     return (
-      <ThemeBackground themeId={activeThemeId} className="flex items-center justify-center p-3 sm:p-6">
-        <div className={`w-full max-w-2xl rounded-3xl border p-5 sm:p-8 text-center flex flex-col gap-5 ${theme.cardBgClass}`}>
+      <ThemeBackground themeId={activeThemeId} className="flex flex-col items-center p-3 sm:p-6">
+        <div className={`my-auto w-full max-w-2xl rounded-3xl border p-5 sm:p-8 text-center flex flex-col gap-5 ${theme.cardBgClass}`}>
           <div className="flex flex-col items-center gap-2">
             <AnimalAvatar animalId={player.animal_id} size={84} />
             <h2 className="text-3xl font-black">כל הכבוד, {player.nickname}!</h2>
@@ -764,11 +772,11 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
         </div>
 
         {showMistakesModal && (
-          <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-            <div className="bg-white text-slate-900 rounded-3xl max-w-lg w-full max-h-[82dvh] flex flex-col p-5 shadow-2xl">
-              <div className="flex items-center justify-between pb-3 border-b">
-                <h3 className="text-xl font-black">סקירת שאלות לשיפור ({wrongAnswers.length})</h3>
-                <button onClick={() => setShowMistakesModal(false)}>
+          <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-white text-slate-900 rounded-3xl max-w-lg w-full max-h-[85dvh] flex flex-col p-4 sm:p-5 shadow-2xl">
+              <div className="flex items-center justify-between pb-3 border-b shrink-0">
+                <h3 className="text-lg sm:text-xl font-black">סקירת שאלות לשיפור ({wrongAnswers.length})</h3>
+                <button onClick={() => setShowMistakesModal(false)} className="p-1">
                   <X className="w-6 h-6" />
                 </button>
               </div>
@@ -781,11 +789,18 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
                   wrongAnswers.map((ans) => {
                     const item = playableItems.find((it) => it.id === ans.question_id);
                     if (!item) return null;
+                    const rightAns = getCorrectAnswerText(item.question);
                     return (
-                      <div key={ans.id} className="p-3 rounded-2xl border border-rose-200 bg-rose-50/60">
-                        <div className="font-bold tashkeel-safe">{item.question.questionText}</div>
+                      <div key={ans.id} className="p-3 rounded-2xl border border-rose-200 bg-rose-50/60 text-start">
+                        <div className="font-bold tashkeel-safe text-sm sm:text-base">{item.question.questionText}</div>
+                        {rightAns && (
+                          <div className="mt-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-950 text-xs sm:text-sm font-bold flex items-center gap-1.5 tashkeel-safe">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                            <span>התשובה הנכונה: {rightAns}</span>
+                          </div>
+                        )}
                         {item.question.feedback && (
-                          <div className="text-xs text-slate-700 mt-1 tashkeel-safe">
+                          <div className="text-xs text-slate-700 mt-1.5 tashkeel-safe">
                             הסבר: {item.question.feedback}
                           </div>
                         )}
@@ -801,7 +816,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
     );
   }
 
-  // 5. מסך משחק פעיל (מותאם לסלולר 100dvh ללא חיתוך חלק עליון!)
+  // 5. מסך משחק פעיל (מותאם לסלולר 100dvh, ללא חפיפה וללא חיתוך)
   const stageProgressPct = currentItem
     ? Math.round((currentItem.stageNumber / totalStages) * 100)
     : 0;
@@ -810,40 +825,31 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
 
   return (
     <ThemeBackground themeId={activeThemeId} className="mobile-fit-screen flex flex-col p-1.5 sm:p-4">
-      <div className="max-w-4xl mx-auto w-full h-full flex flex-col gap-1.5 sm:gap-3 min-h-0">
-        {/* סרגל עליון מקובע (shrink-0) - לעולם לא נחתך בסלולר */}
-        <header className={`shrink-0 rounded-2xl border backdrop-blur-md px-2.5 py-1.5 sm:px-4 sm:py-2.5 flex flex-col gap-1.5 ${theme.headerBgClass}`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <AnimalAvatar animalId={player.animal_id} size={32} />
-              <span className="font-extrabold text-xs sm:text-base truncate max-w-[90px] sm:max-w-none">
+      <div className="max-w-4xl mx-auto w-full h-full flex flex-col gap-1.5 sm:gap-2.5 min-h-0">
+        {/* תיקון 2: דאשבורד עליון קומפקטי ב-2 שורות נקיות ללא חפיפת אייקונים */}
+        <header className={`shrink-0 rounded-2xl border backdrop-blur-md px-2.5 py-1.5 sm:px-4 sm:py-2 flex flex-col gap-1 ${theme.headerBgClass}`}>
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <AnimalAvatar animalId={player.animal_id} size={26} />
+              <span className="font-extrabold text-xs sm:text-base truncate">
                 {player.nickname}
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-white/15 text-[11px] sm:text-xs font-bold shrink-0">
+              <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] sm:text-xs font-bold shrink-0">
                 שלב {currentItem?.stageNumber || 1}/{totalStages}
               </span>
               {showTotalQuestions && (
-                <span className="text-[11px] sm:text-xs font-bold opacity-85 shrink-0">
-                  שאלה {activeIndex + 1}/{playableItems.length}
+                <span className="text-[10px] sm:text-xs font-bold opacity-85 shrink-0">
+                  ש׳ {activeIndex + 1}/{playableItems.length}
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {session.mode === 'live' && session.status === 'question' && (
-                <span className={`px-2 py-0.5 rounded-lg font-black text-xs sm:text-base ${timeLeft <= 5 ? 'bg-rose-600 text-white animate-pulse' : 'bg-white text-slate-900'}`}>
+                <span className={`px-2 py-0.5 rounded-lg font-black text-xs sm:text-sm ${timeLeft <= 5 ? 'bg-rose-600 text-white animate-pulse' : 'bg-white text-slate-900'}`}>
                   ⏱ {timeLeft}
                 </span>
               )}
-              <span className="flex items-center gap-0.5 font-black text-xs sm:text-sm text-amber-300">
-                <Trophy className="w-3.5 h-3.5" /> {player.score}
-              </span>
-              <span className="flex items-center gap-0.5 font-bold text-xs sm:text-sm text-yellow-200">
-                <Coins className="w-3.5 h-3.5" /> {player.coins}
-              </span>
-              <span className="flex items-center gap-0.5 font-bold text-xs sm:text-sm text-orange-300">
-                <Flame className="w-3.5 h-3.5" /> {player.streak}
-              </span>
               <button
                 onClick={() => {
                   const m = !muted;
@@ -860,13 +866,17 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
             </div>
           </div>
 
-          {/* פס התקדמות שלב + כוחות-על */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex-1 h-2 bg-white/20 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-amber-300 to-emerald-400 transition-all duration-500"
-                style={{ width: `${stageProgressPct}%` }}
-              />
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-400/20 font-black text-[11px] sm:text-xs text-amber-200">
+                <Trophy className="w-3 h-3 shrink-0" /> {player.score}
+              </span>
+              <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-yellow-400/15 font-bold text-[11px] sm:text-xs text-yellow-100">
+                <Coins className="w-3 h-3 shrink-0" /> {player.coins}
+              </span>
+              <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-orange-400/20 font-bold text-[11px] sm:text-xs text-orange-200">
+                <Flame className="w-3 h-3 shrink-0" /> {player.streak}
+              </span>
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
@@ -874,7 +884,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
                 type="button"
                 disabled={qDisabled || player.powerups.fiftyFifty <= 0 || currentItem?.question.type !== 'mc'}
                 onClick={useFiftyFifty}
-                className="px-2 py-0.5 rounded-lg bg-purple-500/90 disabled:opacity-35 text-white text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5"
+                className="px-1.5 py-0.5 rounded-md bg-purple-500/90 disabled:opacity-35 text-white text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5"
               >
                 <Wand2 className="w-3 h-3" /> 50/50 ({player.powerups.fiftyFifty})
               </button>
@@ -882,7 +892,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
                 type="button"
                 disabled={qDisabled || player.powerups.shield <= 0 || shieldActive}
                 onClick={useShield}
-                className={`px-2 py-0.5 rounded-lg text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5 ${
+                className={`px-1.5 py-0.5 rounded-md text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5 ${
                   shieldActive ? 'bg-cyan-400 text-slate-950' : 'bg-cyan-600/90 text-white disabled:opacity-35'
                 }`}
               >
@@ -892,56 +902,69 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
                 type="button"
                 disabled={qDisabled || player.powerups.hint <= 0 || !currentItem?.question.hint || showHintActive}
                 onClick={useHint}
-                className="px-2 py-0.5 rounded-lg bg-amber-500/90 disabled:opacity-35 text-slate-950 text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5"
+                className="px-1.5 py-0.5 rounded-md bg-amber-500/90 disabled:opacity-35 text-slate-950 text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5"
               >
                 <HelpCircle className="w-3 h-3" /> רמז ({player.powerups.hint})
               </button>
             </div>
           </div>
+
+          <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-amber-300 to-emerald-400 transition-all duration-500"
+              style={{ width: `${stageProgressPct}%` }}
+            />
+          </div>
         </header>
 
-        {/* כרטיס שאלה מרכזי (נכנס כולו בגובה המסך ללא חיתוך) */}
-        <main className={`relative flex-1 min-h-0 rounded-2xl sm:rounded-3xl border p-2.5 sm:p-5 flex flex-col justify-between overflow-hidden ${theme.cardBgClass}`}>
+        {/* תיקון 3 & 4: my-auto מונע חיתוך של ראש השאלה ושומר הכל במסך אחד */}
+        <main className={`relative flex-1 min-h-0 rounded-2xl sm:rounded-3xl border p-2.5 sm:p-4 flex flex-col justify-between overflow-hidden ${theme.cardBgClass}`}>
           {floatingPts !== null && (
             <div className="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 rounded-full bg-emerald-500 text-white font-black text-2xl shadow-xl anim-pop-score">
               +{floatingPts} נק׳!
             </div>
           )}
 
-          {/* תיקון 9: אפקט אנימציה בסיום שלב ועלייה לשלב הבא */}
           {stageTransition && (
-            <div className="absolute inset-0 z-30 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center text-white anim-level-up">
+            <div
+              onClick={() => setStageTransition(null)}
+              className="absolute inset-0 z-30 bg-slate-950/88 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center text-white anim-level-up cursor-pointer"
+            >
               <Award className="w-16 h-16 text-amber-400 mb-2 animate-bounce" />
-              <div className="text-sm font-bold text-amber-300 uppercase tracking-wider">עליית שלב!</div>
+              <div className="text-sm font-bold text-amber-300">עליית שלב!</div>
               <div className="text-3xl sm:text-4xl font-black mt-1">
                 שלב {stageTransition.stageNum}: {stageTransition.stageName}
               </div>
-              <div className="text-sm text-slate-300 mt-2">מתקדמים יפה — ממשיכים לאתגר הבא!</div>
+              <div className="text-sm text-slate-300 mt-2">כל הכבוד — עוברים לאתגר הבא!</div>
+              <span className="mt-4 px-4 py-1.5 rounded-full bg-white/15 text-xs font-bold">
+                לחיצה להמשך מיידי
+              </span>
             </div>
           )}
 
           {currentItem ? (
-            <div className="flex-1 min-h-0 flex flex-col justify-center overflow-y-auto px-0.5">
-              <QuestionRenderer
-                question={currentItem.question}
-                parentPassageText={currentItem.parentPassageText}
-                direction={game.direction}
-                fontSize={game.font_size}
-                mode={isLiveReview ? 'review' : 'play'}
-                disabled={qDisabled}
-                hiddenOptionIds={hiddenOptionIds}
-                showHint={showHintActive}
-                onSubmit={handleSubmitAnswer}
-              />
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <div className="my-auto w-full min-w-0">
+                <QuestionRenderer
+                  question={currentItem.question}
+                  parentPassageText={currentItem.parentPassageText}
+                  direction={game.direction}
+                  fontSize={game.font_size}
+                  mode={isLiveReview ? 'review' : 'play'}
+                  disabled={qDisabled}
+                  hiddenOptionIds={hiddenOptionIds}
+                  showHint={showHintActive}
+                  onSubmit={handleSubmitAnswer}
+                />
+              </div>
             </div>
           ) : (
             <div className="text-center font-bold py-10">טוענים את השאלה...</div>
           )}
 
-          {/* באנר משוב לאחר מענה */}
           {(feedbackBanner || (session.mode === 'live' && session.status === 'review')) && (
             <div
-              className={`shrink-0 mt-2 rounded-2xl p-2.5 sm:p-3 border-2 flex flex-wrap items-center justify-between gap-2 ${
+              className={`shrink-0 mt-1.5 rounded-xl p-2 sm:p-3 border-2 flex flex-wrap items-center justify-between gap-2 ${
                 feedbackBanner?.isCorrect
                   ? 'bg-emerald-100 border-emerald-400 text-emerald-950'
                   : feedbackBanner?.partialRatio && feedbackBanner.partialRatio > 0
@@ -950,7 +973,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
               }`}
             >
               <div className="min-w-0 flex-1">
-                <div className="font-black text-sm sm:text-base flex items-center gap-1.5">
+                <div className="font-black text-xs sm:text-base flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span>
                     {feedbackBanner
@@ -965,12 +988,12 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
                   </span>
                 </div>
                 {feedbackBanner && !feedbackBanner.isCorrect && feedbackBanner.correctSummary && (
-                  <div className="text-xs sm:text-sm font-bold mt-0.5 tashkeel-safe">
+                  <div className="text-xs font-bold mt-0.5 tashkeel-safe">
                     התשובה הנכונה: {feedbackBanner.correctSummary}
                   </div>
                 )}
                 {feedbackBanner?.teacherFeedback && (
-                  <div className="text-xs opacity-90 mt-0.5 tashkeel-safe">{feedbackBanner.teacherFeedback}</div>
+                  <div className="text-[11px] sm:text-xs opacity-90 mt-0.5 tashkeel-safe">{feedbackBanner.teacherFeedback}</div>
                 )}
               </div>
 
@@ -978,12 +1001,12 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
                 <button
                   type="button"
                   onClick={advanceSelfQuestion}
-                  className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-extrabold shrink-0"
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold shrink-0"
                 >
                   לשאלה הבאה ←
                 </button>
               ) : (
-                <span className="text-xs font-bold opacity-75 shrink-0">ממתינים לשאלה הבאה...</span>
+                <span className="text-[11px] font-bold opacity-75 shrink-0">ממתינים לשאלה הבאה...</span>
               )}
             </div>
           )}

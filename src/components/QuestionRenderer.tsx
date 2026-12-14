@@ -53,17 +53,57 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   const baseSizes = FONT_CLASS_MAP[fontSize] || FONT_CLASS_MAP.lg;
   const isLocked = disabled || mode === 'review';
 
-  // התאמה אוטומטית של גודל פונט כשהטקסט או התשובות ארוכים כדי למנוע גלילה בסלולר
-  const maxOptLen = useMemo(() => {
-    const opts = question.options || [];
-    return opts.reduce((m, o) => Math.max(m, o.text.length), 0);
-  }, [question.id, question.options]);
+  // חישוב צפיפות הטקסט והפריטים כדי למנוע גלילה או חיתוך שאלה בסלולר
+  const density = useMemo(() => {
+    const optsLen = (question.options || []).reduce((acc, o) => acc + o.text.length, 0);
+    const matchLen = (question.matchPairs || []).reduce((acc, p) => acc + p.left.length + p.right.length, 0);
+    const reorderLen = (question.reorderItems || []).reduce((acc, s) => acc + s.length, 0);
+    const catLen = (question.categories || []).reduce((acc, c) => acc + c.name.length + c.items.join('').length, 0);
+    const totalChars = question.questionText.length + optsLen + matchLen + reorderLen + catLen;
+    const matchCount = question.matchPairs?.length || 0;
+    const optCount = question.options?.length || 0;
+    const reorderCount = question.reorderItems?.length || 0;
 
-  const isLongQuestion = question.questionText.length > 90 || !!parentPassageText;
-  const isLongOptions = maxOptLen > 32 || (question.options?.length || 0) >= 5;
+    if (
+      matchCount >= 5 ||
+      reorderCount >= 5 ||
+      totalChars > 240 ||
+      question.questionText.length > 130 ||
+      (optCount >= 4 && optsLen > 140)
+    ) {
+      return 'ultra' as const;
+    }
+    if (
+      matchCount >= 3 ||
+      reorderCount >= 4 ||
+      totalChars > 110 ||
+      question.questionText.length > 65 ||
+      optCount >= 4 ||
+      !!parentPassageText
+    ) {
+      return 'compact' as const;
+    }
+    return 'normal' as const;
+  }, [question, parentPassageText]);
 
-  const qFontClass = isLongQuestion ? 'text-base sm:text-2xl' : baseSizes.q;
-  const optFontClass = isLongOptions ? 'text-sm sm:text-lg' : baseSizes.opt;
+  const qFontClass =
+    density === 'ultra'
+      ? 'text-xs sm:text-lg leading-snug'
+      : density === 'compact'
+      ? 'text-sm sm:text-xl leading-snug'
+      : baseSizes.q;
+
+  const optFontClass =
+    density === 'ultra'
+      ? 'text-[11px] sm:text-base leading-tight'
+      : density === 'compact'
+      ? 'text-xs sm:text-lg leading-snug'
+      : baseSizes.opt;
+
+  const safeTextClass =
+    density === 'ultra'
+      ? 'font-arabic overflow-visible break-words leading-snug py-0.5'
+      : 'tashkeel-safe';
 
   const [selectedMcIds, setSelectedMcIds] = useState<string[]>([]);
   const [textInput, setTextInput] = useState('');
@@ -153,13 +193,13 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
       const previewFill =
         mode === 'review' ? (question.blankAnswers || [])[0] || '_____' : textInput || '_____';
       return (
-        <div className={`font-bold tashkeel-safe ${qFontClass}`}>
+        <div className={`font-bold ${safeTextClass} ${qFontClass}`}>
           {parts.map((part, idx) => (
             <React.Fragment key={idx}>
               <span>{part}</span>
               {idx < parts.length - 1 && (
                 <span
-                  className={`inline-block min-w-[75px] mx-1 px-2.5 py-0.5 rounded-xl border-2 text-center ${
+                  className={`inline-block min-w-[68px] mx-1 px-2 py-0.5 rounded-xl border-2 text-center ${
                     mode === 'review'
                       ? 'border-emerald-500 bg-emerald-100 text-emerald-900'
                       : 'border-dashed border-indigo-500 bg-indigo-50 text-indigo-800'
@@ -173,7 +213,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         </div>
       );
     }
-    return <h2 className={`font-extrabold tashkeel-safe leading-snug ${qFontClass}`}>{question.questionText}</h2>;
+    return <h2 className={`font-extrabold ${safeTextClass} ${qFontClass}`}>{question.questionText}</h2>;
   };
 
   const handleMcClick = (optId: string) => {
@@ -326,45 +366,44 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   };
 
   return (
-    <div dir={direction} className="w-full min-w-0 flex flex-col gap-2 sm:gap-3">
-      {/* קטע קריאה - גלילה עדינה רק בתוך הקטע עצמו במובייל */}
+    <div dir={direction} className="w-full min-w-0 flex flex-col gap-1.5 sm:gap-2.5">
       {parentPassageText && (
-        <div className="bg-amber-50/95 text-slate-900 border-2 border-amber-300 rounded-2xl p-2.5 sm:p-4 max-h-[20dvh] sm:max-h-[28vh] overflow-y-auto shadow-inner">
-          <div className="text-[11px] font-bold text-amber-800 mb-0.5">קטע קריאה:</div>
-          <p className="tashkeel-safe text-sm sm:text-lg whitespace-pre-line">{parentPassageText}</p>
+        <div className="bg-amber-50/95 text-slate-900 border-2 border-amber-300 rounded-xl p-2 sm:p-3 max-h-[16dvh] sm:max-h-[24vh] overflow-y-auto shadow-inner">
+          <div className="text-[10px] font-bold text-amber-800">קטע קריאה:</div>
+          <p className="tashkeel-safe text-xs sm:text-base whitespace-pre-line">{parentPassageText}</p>
         </div>
       )}
 
-      {/* השאלה + תמונה */}
-      <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 justify-between min-w-0">
+      <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 justify-between min-w-0">
         <div className="flex-1 w-full min-w-0">{renderQuestionPrompt()}</div>
         {question.imageUrl && (
           <img
             src={question.imageUrl}
             alt=""
-            className="max-h-24 sm:max-h-40 max-w-full rounded-2xl object-contain border border-slate-200 bg-white p-1 shadow shrink-0"
+            className={`${
+              density === 'ultra' ? 'max-h-14 sm:max-h-28' : density === 'compact' ? 'max-h-16 sm:max-h-32' : 'max-h-24 sm:max-h-40'
+            } max-w-full rounded-xl object-contain border border-slate-200 bg-white p-0.5 shadow shrink-0`}
           />
         )}
       </div>
 
-      {/* רמז */}
       {showHint && question.hint && (
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-100 text-amber-950 border border-amber-300 text-xs sm:text-sm font-semibold tashkeel-safe">
-          <HelpCircle className="w-4 h-4 shrink-0 text-amber-700" />
+        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-100 text-amber-950 border border-amber-300 text-xs font-semibold tashkeel-safe">
+          <HelpCircle className="w-3.5 h-3.5 shrink-0 text-amber-700" />
           <span>רמז: {question.hint}</span>
         </div>
       )}
 
       {/* 01. רב ברירה */}
       {question.type === 'mc' && (
-        <div className="flex flex-col gap-2 min-w-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="flex flex-col gap-1.5 min-w-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
             {(question.options || []).map((opt, idx) => {
               if (hiddenOptionIds.includes(opt.id)) {
                 return (
                   <div
                     key={opt.id}
-                    className="rounded-xl border-2 border-dashed border-slate-300/60 bg-slate-200/30 p-2.5 opacity-35 flex items-center justify-center text-xs font-bold"
+                    className="rounded-xl border-2 border-dashed border-slate-300/60 bg-slate-200/30 p-2 opacity-35 flex items-center justify-center text-xs font-bold"
                   >
                     הוסר ע״י 50/50
                   </div>
@@ -387,20 +426,22 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                   type="button"
                   disabled={isLocked}
                   onClick={() => handleMcClick(opt.id)}
-                  className={`min-w-0 flex items-center justify-between gap-2 px-3 py-2 sm:py-3.5 rounded-xl sm:rounded-2xl border-b-4 font-bold shadow-md transition-all active:translate-y-0.5 ${palette.bg} ${palette.text} ${reviewClass}`}
+                  className={`min-w-0 flex items-center justify-between gap-2 px-2.5 ${
+                    density === 'ultra' ? 'py-1.5 sm:py-2.5' : 'py-2 sm:py-3'
+                  } rounded-xl border-b-4 font-bold shadow-md transition-all active:translate-y-0.5 ${palette.bg} ${palette.text} ${reviewClass}`}
                 >
                   <div className="flex items-center gap-2 text-start min-w-0 flex-1">
-                    <span className="w-7 h-7 rounded-lg bg-black/20 flex items-center justify-center text-xs shrink-0">
+                    <span className="w-6 h-6 rounded-lg bg-black/20 flex items-center justify-center text-[11px] shrink-0">
                       {palette.shape}
                     </span>
-                    <span className={`tashkeel-safe min-w-0 ${optFontClass}`}>{opt.text}</span>
+                    <span className={`${safeTextClass} min-w-0 ${optFontClass}`}>{opt.text}</span>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     {opt.imageUrl && (
-                      <img src={opt.imageUrl} alt="" className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg object-cover bg-white" />
+                      <img src={opt.imageUrl} alt="" className="w-8 h-8 sm:w-11 sm:h-11 rounded-lg object-cover bg-white" />
                     )}
-                    {mode === 'review' && opt.isCorrect && <CheckCircle2 className="w-5 h-5" />}
-                    {mode === 'play' && question.multiSelect && isSelected && <Check className="w-5 h-5" />}
+                    {mode === 'review' && opt.isCorrect && <CheckCircle2 className="w-4 h-4" />}
+                    {mode === 'play' && question.multiSelect && isSelected && <Check className="w-4 h-4" />}
                   </div>
                 </button>
               );
@@ -411,7 +452,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
               type="button"
               onClick={submitMultiMc}
               disabled={selectedMcIds.length === 0}
-              className="self-center px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-extrabold shadow-lg flex items-center gap-2 text-sm sm:text-base"
+              className="self-center px-6 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-extrabold shadow-lg flex items-center gap-2 text-xs sm:text-sm"
             >
               <Send className="w-4 h-4" />
               <span>שליחת בחירה ({selectedMcIds.length})</span>
@@ -441,13 +482,13 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                   value={textInput}
                   onChange={(e) => setTextInput(e.target.value)}
                   placeholder="השלמת המילה / הביטוי..."
-                  className={`w-full rounded-xl border-2 border-slate-300 bg-white text-slate-900 px-3.5 py-2.5 focus:border-indigo-500 focus:outline-none tashkeel-safe ${optFontClass}`}
+                  className={`w-full rounded-xl border-2 border-slate-300 bg-white text-slate-900 px-3.5 py-2 focus:border-indigo-500 focus:outline-none tashkeel-safe ${optFontClass}`}
                 />
               )}
               <button
                 type="submit"
                 disabled={!textInput.trim()}
-                className="self-center px-7 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-extrabold shadow-lg flex items-center gap-2 text-sm sm:text-base"
+                className="self-center px-7 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-extrabold shadow-lg flex items-center gap-2 text-sm"
               >
                 <Send className="w-4 h-4" />
                 <span>שליחת תשובה</span>
@@ -464,7 +505,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
             type="button"
             disabled={isLocked}
             onClick={() => handleTrueFalse(true)}
-            className={`py-4 px-3 rounded-2xl border-b-4 bg-emerald-600 hover:bg-emerald-500 border-emerald-800 text-white font-extrabold flex items-center justify-center gap-2 shadow-lg ${optFontClass} ${
+            className={`py-3.5 px-3 rounded-2xl border-b-4 bg-emerald-600 hover:bg-emerald-500 border-emerald-800 text-white font-extrabold flex items-center justify-center gap-2 shadow-lg ${optFontClass} ${
               mode === 'review' ? (question.trueFalseAnswer ? 'ring-4 ring-yellow-300' : 'opacity-45') : ''
             }`}
           >
@@ -475,7 +516,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
             type="button"
             disabled={isLocked}
             onClick={() => handleTrueFalse(false)}
-            className={`py-4 px-3 rounded-2xl border-b-4 bg-rose-600 hover:bg-rose-500 border-rose-800 text-white font-extrabold flex items-center justify-center gap-2 shadow-lg ${optFontClass} ${
+            className={`py-3.5 px-3 rounded-2xl border-b-4 bg-rose-600 hover:bg-rose-500 border-rose-800 text-white font-extrabold flex items-center justify-center gap-2 shadow-lg ${optFontClass} ${
               mode === 'review' ? (!question.trueFalseAnswer ? 'ring-4 ring-yellow-300' : 'opacity-45') : ''
             }`}
           >
@@ -485,14 +526,14 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         </div>
       )}
 
-      {/* 06. התאמה */}
+      {/* 06. התאמת צמדים - מותאמת למסך אחד ללא גלילה */}
       {question.type === 'match' && (
-        <div className="flex flex-col gap-2">
-          <div className="text-xs font-semibold opacity-80">
-            יש לבחור מושג מימין ואז את ההתאמה שלו משמאל:
+        <div className="flex flex-col gap-1.5">
+          <div className="text-[10px] sm:text-xs font-semibold opacity-80 leading-none">
+            בחירה מימין ואז התאמה משמאל:
           </div>
-          <div className="grid grid-cols-2 gap-2 max-h-[38dvh] overflow-y-auto pr-0.5">
-            <div className="flex flex-col gap-1.5 min-w-0">
+          <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+            <div className="flex flex-col gap-1 min-w-0">
               {(question.matchPairs || []).map((pair, idx) => {
                 const chosenRight = matchedPairs[pair.id];
                 const isSelected = activeLeftId === pair.id;
@@ -502,7 +543,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                     type="button"
                     disabled={isLocked}
                     onClick={() => setActiveLeftId(pair.id)}
-                    className={`p-2 rounded-xl border-2 text-start font-bold transition-all tashkeel-safe text-xs sm:text-sm ${
+                    className={`px-2 py-1 sm:p-2 rounded-lg border text-start font-bold transition-all leading-tight break-words text-[11px] sm:text-sm ${
                       isSelected
                         ? 'border-amber-500 bg-amber-100 text-slate-900'
                         : chosenRight
@@ -510,18 +551,18 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                         : 'border-slate-300 bg-white text-slate-900'
                     }`}
                   >
-                    <span className="opacity-55 mr-1">#{idx + 1}</span>
+                    <span className="opacity-55 ml-1">#{idx + 1}</span>
                     <span>{pair.left}</span>
                     {chosenRight && (
-                      <div className="mt-0.5 text-[11px] px-1.5 py-0.5 rounded bg-indigo-600 text-white inline-block">
+                      <span className="ms-1 text-[10px] px-1 py-0.2 rounded bg-indigo-600 text-white inline-block">
                         ↔ {chosenRight}
-                      </div>
+                      </span>
                     )}
                   </button>
                 );
               })}
             </div>
-            <div className="flex flex-col gap-1.5 min-w-0">
+            <div className="flex flex-col gap-1 min-w-0">
               {shuffledRightMatch.map((rightText, idx) => {
                 const usedBy = Object.entries(matchedPairs).find(([, v]) => v === rightText)?.[0];
                 return (
@@ -534,7 +575,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                       setMatchedPairs((prev) => ({ ...prev, [activeLeftId]: rightText }));
                       setActiveLeftId(null);
                     }}
-                    className={`p-2 rounded-xl border-2 text-start font-bold transition-all tashkeel-safe text-xs sm:text-sm ${
+                    className={`px-2 py-1 sm:p-2 rounded-lg border text-start font-bold transition-all leading-tight break-words text-[11px] sm:text-sm ${
                       usedBy
                         ? 'border-emerald-400 bg-emerald-50 text-emerald-950'
                         : activeLeftId
@@ -549,19 +590,19 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
             </div>
           </div>
           {!isLocked && (
-            <div className="flex justify-center gap-2">
+            <div className="flex justify-center gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={() => setMatchedPairs({})}
-                className="px-3 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold flex items-center gap-1 text-xs sm:text-sm"
+                className="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-800 font-bold flex items-center gap-1 text-xs"
               >
-                <RotateCcw className="w-3.5 h-3.5" /> ניקוי
+                <RotateCcw className="w-3 h-3" /> ניקוי
               </button>
               <button
                 type="button"
                 onClick={submitMatch}
                 disabled={Object.keys(matchedPairs).length === 0}
-                className="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-extrabold shadow text-xs sm:text-sm"
+                className="px-5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-extrabold shadow text-xs sm:text-sm"
               >
                 שליחת התאמות ({Object.keys(matchedPairs).length}/{(question.matchPairs || []).length})
               </button>
@@ -572,17 +613,17 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
 
       {/* 07. סידור מחדש */}
       {question.type === 'reorder' && (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1">
           {reorderList.map((item, idx) => (
             <div
               key={`${item}_${idx}`}
-              className="flex items-center justify-between gap-2 bg-white text-slate-900 border-2 border-slate-300 rounded-xl px-3 py-1.5 shadow-sm"
+              className="flex items-center justify-between gap-2 bg-white text-slate-900 border border-slate-300 rounded-xl px-2.5 py-1 shadow-sm"
             >
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-800 font-extrabold flex items-center justify-center text-xs shrink-0">
+                <span className="w-5 h-5 rounded-md bg-indigo-100 text-indigo-800 font-extrabold flex items-center justify-center text-[11px] shrink-0">
                   {idx + 1}
                 </span>
-                <span className={`font-bold tashkeel-safe ${optFontClass}`}>{item}</span>
+                <span className={`font-bold ${safeTextClass} ${optFontClass}`}>{item}</span>
               </div>
               {!isLocked && (
                 <div className="flex items-center gap-1 shrink-0">
@@ -592,7 +633,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                     disabled={idx === 0}
                     className="p-1 rounded-lg bg-slate-100 hover:bg-indigo-100 disabled:opacity-30"
                   >
-                    <ArrowUp className="w-4 h-4" />
+                    <ArrowUp className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
@@ -600,7 +641,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                     disabled={idx === reorderList.length - 1}
                     className="p-1 rounded-lg bg-slate-100 hover:bg-indigo-100 disabled:opacity-30"
                   >
-                    <ArrowDown className="w-4 h-4" />
+                    <ArrowDown className="w-3.5 h-3.5" />
                   </button>
                 </div>
               )}
@@ -610,7 +651,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
             <button
               type="button"
               onClick={submitReorder}
-              className="self-center mt-1 px-7 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow text-sm sm:text-base"
+              className="self-center mt-1 px-6 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow text-xs sm:text-sm"
             >
               שליחת סדר
             </button>
@@ -620,8 +661,8 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
 
       {/* 08. גרירה והשלמה ממחסן מילים */}
       {question.type === 'drag_drop' && (
-        <div className="flex flex-col gap-2">
-          <div className="p-2.5 sm:p-3 rounded-2xl bg-white text-slate-900 border-2 border-slate-300 leading-relaxed flex flex-wrap items-center gap-1.5 tashkeel-safe">
+        <div className="flex flex-col gap-1.5">
+          <div className="p-2 sm:p-3 rounded-xl bg-white text-slate-900 border border-slate-300 leading-relaxed flex flex-wrap items-center gap-1 tashkeel-safe">
             {ddTokens.map((tok, idx) => {
               if (!ddBlankSet.has(idx)) {
                 return (
@@ -657,7 +698,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                       }
                     }
                   }}
-                  className={`min-w-[70px] px-2.5 py-0.5 rounded-lg border-2 font-bold transition-all text-sm sm:text-base ${
+                  className={`min-w-[60px] px-2 py-0.5 rounded-lg border font-bold transition-all text-xs sm:text-sm ${
                     mode === 'review'
                       ? 'bg-emerald-600 text-white border-emerald-700'
                       : filledWord
@@ -673,10 +714,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
 
           {!isLocked && (
             <>
-              <div className="p-2 rounded-xl bg-slate-100/90 border border-slate-300 flex flex-wrap gap-1.5 justify-center">
-                <span className="text-[11px] font-bold text-slate-600 w-full text-center">
-                  מחסן מילים (לחיצה או גרירה למקום הריק):
-                </span>
+              <div className="p-1.5 rounded-xl bg-slate-100/90 border border-slate-300 flex flex-wrap gap-1 justify-center">
                 {ddWordBank.map((item, bIdx) => {
                   const usedCount = Object.values(ddFilled).filter((w) => w === item.word).length;
                   const totalOccurrences = ddWordBank.filter((x) => x.word === item.word).length;
@@ -697,7 +735,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                         }
                       }}
                       disabled={isUsedUp}
-                      className={`px-2.5 py-1 rounded-lg font-bold border-2 text-sm tashkeel-safe transition-all ${
+                      className={`px-2 py-0.5 rounded-lg font-bold border text-xs sm:text-sm ${
                         isUsedUp
                           ? 'opacity-30 bg-slate-200 text-slate-500 border-slate-300'
                           : ddSelectedWordIdx === bIdx
@@ -714,7 +752,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                 type="button"
                 onClick={submitDragDrop}
                 disabled={Object.keys(ddFilled).length === 0}
-                className="self-center px-7 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-extrabold shadow text-sm"
+                className="self-center px-6 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-extrabold shadow text-xs sm:text-sm"
               >
                 שליחת השלמה
               </button>
@@ -725,12 +763,9 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
 
       {/* 09. מיון פריטים */}
       {question.type === 'categorize' && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           {!isLocked && (
-            <div className="p-2 rounded-xl bg-slate-100/95 border border-slate-300 flex flex-wrap gap-1.5 justify-center">
-              <span className="text-[11px] font-bold text-slate-600 w-full text-center">
-                בחירת פריט ממחסן המילים ולחיצה על העמודה המתאימה:
-              </span>
+            <div className="p-1.5 rounded-xl bg-slate-100/95 border border-slate-300 flex flex-wrap gap-1 justify-center">
               {catAllItems
                 .filter((it) => !catAssigned[it.key])
                 .map((it) => (
@@ -740,7 +775,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                     draggable
                     onDragStart={(e) => e.dataTransfer.setData('text/plain', it.key)}
                     onClick={() => setCatSelectedItemKey(it.key)}
-                    className={`px-2.5 py-1 rounded-lg font-bold border-2 text-sm tashkeel-safe ${
+                    className={`px-2 py-0.5 rounded-lg font-bold border text-xs sm:text-sm ${
                       catSelectedItemKey === it.key
                         ? 'bg-amber-400 text-slate-950 border-amber-600 scale-105'
                         : 'bg-white text-slate-900 border-indigo-300'
@@ -753,7 +788,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
           )}
 
           <div
-            className="grid gap-2"
+            className="grid gap-1.5"
             style={{ gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, (question.categories || []).length))}, minmax(0, 1fr))` }}
           >
             {(question.categories || []).map((cat) => {
@@ -773,11 +808,11 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                       setCatSelectedItemKey(null);
                     }
                   }}
-                  className={`rounded-xl border-2 p-2 min-h-[84px] flex flex-col gap-1 transition-all cursor-pointer ${
+                  className={`rounded-xl border p-1.5 min-h-[68px] flex flex-col gap-1 transition-all cursor-pointer ${
                     catSelectedItemKey ? 'border-amber-500 bg-amber-50/90' : 'border-slate-300 bg-white/95'
                   } text-slate-900`}
                 >
-                  <div className="font-extrabold text-center pb-1 border-b border-slate-200 tashkeel-safe text-xs sm:text-sm">
+                  <div className="font-extrabold text-center pb-0.5 border-b border-slate-200 text-xs">
                     {cat.name}
                   </div>
                   <div className="flex flex-wrap gap-1 justify-center">
@@ -795,7 +830,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                             return next;
                           });
                         }}
-                        className="px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-xs font-bold tashkeel-safe"
+                        className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[11px] font-bold"
                       >
                         {it.text}
                       </button>
@@ -811,7 +846,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
               type="button"
               onClick={submitCategorize}
               disabled={Object.keys(catAssigned).length === 0}
-              className="self-center px-7 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-extrabold shadow text-sm"
+              className="self-center px-6 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-extrabold shadow text-xs sm:text-sm"
             >
               שליחת מיון ({Object.keys(catAssigned).length}/{catAllItems.length})
             </button>
@@ -819,10 +854,9 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         </div>
       )}
 
-      {/* חיווי תשובה נכונה מפורש בתום הזמן (במיוחד ל-fill_blank, התאמה, סידור וכו') */}
       {mode === 'review' && correctAnswerSummary && (
-        <div className="mt-1 px-3.5 py-2.5 rounded-2xl bg-emerald-100 border-2 border-emerald-400 text-emerald-950 font-bold text-sm sm:text-base flex items-center gap-2 tashkeel-safe">
-          <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+        <div className="mt-1 px-3 py-2 rounded-xl bg-emerald-100 border-2 border-emerald-400 text-emerald-950 font-bold text-xs sm:text-sm flex items-center gap-2 tashkeel-safe">
+          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
           <span>התשובה הנכונה: {correctAnswerSummary}</span>
         </div>
       )}
