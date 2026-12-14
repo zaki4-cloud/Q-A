@@ -24,10 +24,10 @@ interface QuestionRendererProps {
 }
 
 const FONT_CLASS_MAP: Record<FontSizeLevel, { q: string; opt: string }> = {
-  sm: { q: 'text-base sm:text-xl', opt: 'text-sm sm:text-base' },
-  md: { q: 'text-lg sm:text-2xl', opt: 'text-base sm:text-lg' },
-  lg: { q: 'text-xl sm:text-3xl', opt: 'text-base sm:text-xl' },
-  xl: { q: 'text-2xl sm:text-4xl', opt: 'text-lg sm:text-2xl' },
+  sm: { q: 'text-base sm:text-xl lg:text-2xl', opt: 'text-sm sm:text-base lg:text-lg' },
+  md: { q: 'text-lg sm:text-2xl lg:text-3xl', opt: 'text-base sm:text-lg lg:text-xl' },
+  lg: { q: 'text-xl sm:text-3xl lg:text-4xl', opt: 'text-base sm:text-xl lg:text-2xl' },
+  xl: { q: 'text-2xl sm:text-4xl lg:text-5xl', opt: 'text-lg sm:text-2xl lg:text-3xl' },
 };
 
 function shuffleArr<T>(arr: T[]): T[] {

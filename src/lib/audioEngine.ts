@@ -3,7 +3,7 @@ import { AudioUrls, ThemeId } from '../types';
 class GameAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
-  private externalAudio: HTMLAudioElement | null = null;
+  private bgAudio: HTMLAudioElement | null = null;
   private currentPlayingUrl: string | null = null;
   private isMuted = false;
   private volume = 0.5;
@@ -29,15 +29,19 @@ class GameAudioEngine {
 
   public unlock() {
     const ctx = this.ensureContext();
-    if (!ctx) return;
-    try {
-      // פולס שקט בתוך לחיצת המשתמש משחרר חסימת שמע אוטומטית בסלולר (iOS/Android)
-      const buf = ctx.createBuffer(1, 1, 22050);
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.connect(ctx.destination);
-      src.start(0);
-    } catch {}
+    if (ctx) {
+      try {
+        const buf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch {}
+    }
+    // אם מוזיקת הרקע הושהתה ע"י הדפדפן לפני מגע, המשך ניגון מאותה נקודה
+    if (this.bgAudio && this.currentPlayingUrl && this.bgAudio.paused && !this.isMuted) {
+      this.bgAudio.play().catch(() => {});
+    }
   }
 
   private withReadyContext(fn: (ctx: AudioContext) => void) {
@@ -60,8 +64,8 @@ class GameAudioEngine {
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.isMuted ? 0 : this.volume, this.ctx.currentTime, 0.05);
     }
-    if (this.externalAudio) {
-      this.externalAudio.volume = this.isMuted ? 0 : this.volume;
+    if (this.bgAudio) {
+      this.bgAudio.volume = this.isMuted ? 0 : this.volume;
     }
   }
 
@@ -79,35 +83,38 @@ class GameAudioEngine {
   }
 
   public startMusic(themeId: ThemeId) {
-    this.unlock();
     const url = (this.customUrls[themeId] || '').trim();
     if (!url) {
       this.stopMusic();
       return;
     }
 
-    if (this.externalAudio && this.currentPlayingUrl === url && !this.externalAudio.paused) {
-      this.externalAudio.volume = this.isMuted ? 0 : this.volume;
+    // שומר על נגן יחיד ורציף לאותה אווירה - לעולם לא מאתחל מ-0:00 בזמן המשחק
+    if (this.bgAudio && this.currentPlayingUrl === url) {
+      this.bgAudio.volume = this.isMuted ? 0 : this.volume;
+      if (this.bgAudio.paused && !this.isMuted) {
+        this.bgAudio.play().catch(() => {});
+      }
       return;
     }
 
     this.stopMusic();
     try {
       this.currentPlayingUrl = url;
-      this.externalAudio = new Audio(url);
-      this.externalAudio.loop = true;
-      this.externalAudio.volume = this.isMuted ? 0 : this.volume;
-      this.externalAudio.play().catch(() => {});
+      this.bgAudio = new Audio(url);
+      this.bgAudio.loop = true;
+      this.bgAudio.volume = this.isMuted ? 0 : this.volume;
+      this.bgAudio.play().catch(() => {});
     } catch {
       this.currentPlayingUrl = null;
     }
   }
 
   public stopMusic() {
-    if (this.externalAudio) {
-      this.externalAudio.pause();
-      this.externalAudio.src = '';
-      this.externalAudio = null;
+    if (this.bgAudio) {
+      this.bgAudio.pause();
+      this.bgAudio.src = '';
+      this.bgAudio = null;
     }
     this.currentPlayingUrl = null;
   }
@@ -127,7 +134,6 @@ class GameAudioEngine {
     osc.stop(startTime + dur + 0.02);
   }
 
-  // מוזיקת טיימר קצבית ועולה לספירה לאחור (3..2..1 -> התחלה!)
   public playCountdownBeep(count: number) {
     this.withReadyContext((ctx) => {
       const now = ctx.currentTime;
@@ -138,7 +144,6 @@ class GameAudioEngine {
         this.playTone(baseFreq * 1.25, 'sine', 0.1, 0.14, now + 0.5);
         this.playTone(baseFreq * 1.5, 'sine', 0.08, 0.12, now + 0.75);
       } else {
-        // אקורד הזנקה חגיגי בסיום הספירה
         [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
           this.playTone(f, 'triangle', 0.28, 0.3, now + i * 0.04);
         });

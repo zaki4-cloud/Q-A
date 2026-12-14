@@ -334,7 +334,7 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
 
   return (
     <ThemeBackground themeId={activeThemeId} className="p-3 sm:p-6">
-      <div className="max-w-6xl mx-auto flex flex-col gap-4">
+      <div className="max-w-6xl xl:max-w-7xl mx-auto flex flex-col gap-4">
         <header className={`rounded-2xl border backdrop-blur-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${theme.headerBgClass}`}>
           <div className="flex items-center gap-3 min-w-0">
             <span className="font-extrabold text-lg sm:text-xl truncate">{game.title}</span>
@@ -557,7 +557,7 @@ export const TeacherLiveControl: React.FC<TeacherLiveControlProps> = ({
             )}
 
             {(session.status === 'question' || session.status === 'review') && currentItem && (
-              <div className={`rounded-3xl border p-5 sm:p-7 flex flex-col gap-5 ${theme.cardBgClass}`}>
+              <div className={`rounded-3xl border p-5 sm:p-7 lg:p-9 flex flex-col gap-5 ${theme.cardBgClass}`}>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/60 pb-3">
                   <div className="flex items-center gap-2">
                     {currentItem.stageImageUrl && (

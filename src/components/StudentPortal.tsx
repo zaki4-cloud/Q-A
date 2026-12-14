@@ -565,7 +565,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
       needsReview: res.needsManualReview,
     });
 
-    if (session.mode === 'self') {
+    if (session.mode === 'self' && res.isCorrect) {
       autoAdvanceTimerRef.current = window.setTimeout(() => {
         advanceSelfQuestion();
       }, 4200);
@@ -860,7 +860,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
 
   return (
     <ThemeBackground themeId={activeThemeId} className="mobile-fit-screen flex flex-col p-1.5 sm:p-4">
-      <div className="max-w-4xl mx-auto w-full h-full flex flex-col gap-1.5 sm:gap-2.5 min-h-0">
+      <div className="max-w-4xl lg:max-w-6xl mx-auto w-full h-full flex flex-col gap-1.5 sm:gap-3 min-h-0">
         <header className={`shrink-0 rounded-2xl border backdrop-blur-md px-2.5 py-1.5 sm:px-4 sm:py-2 flex flex-col gap-1 ${theme.headerBgClass}`}>
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -884,6 +884,15 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
                   ⏱ {timeLeft}
                 </span>
               )}
+              <button
+                type="button"
+                disabled={qDisabled || player.powerups.hint <= 0 || !currentItem?.question.hint || showHintActive}
+                onClick={useHint}
+                className="px-1.5 py-0.5 rounded-lg bg-amber-500/95 disabled:opacity-35 text-slate-950 text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5"
+                title="רמז"
+              >
+                <HelpCircle className="w-3 h-3" /> רמז ({player.powerups.hint})
+              </button>
               <button
                 onClick={() => {
                   const m = !muted;
@@ -918,7 +927,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
                 type="button"
                 disabled={qDisabled || player.powerups.fiftyFifty <= 0 || currentItem?.question.type !== 'mc'}
                 onClick={useFiftyFifty}
-                className="px-1.5 py-0.5 rounded-md bg-purple-500/90 disabled:opacity-35 text-white text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5"
+                className="px-2 py-0.5 rounded-md bg-purple-500/90 disabled:opacity-35 text-white text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5"
               >
                 <Wand2 className="w-3 h-3" /> 50/50 ({player.powerups.fiftyFifty})
               </button>
@@ -926,19 +935,11 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
                 type="button"
                 disabled={qDisabled || player.powerups.shield <= 0 || shieldActive}
                 onClick={useShield}
-                className={`px-1.5 py-0.5 rounded-md text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5 ${
+                className={`px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5 ${
                   shieldActive ? 'bg-cyan-400 text-slate-950' : 'bg-cyan-600/90 text-white disabled:opacity-35'
                 }`}
               >
                 <Shield className="w-3 h-3" /> מגן ({player.powerups.shield})
-              </button>
-              <button
-                type="button"
-                disabled={qDisabled || player.powerups.hint <= 0 || !currentItem?.question.hint || showHintActive}
-                onClick={useHint}
-                className="px-1.5 py-0.5 rounded-md bg-amber-500/90 disabled:opacity-35 text-slate-950 text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5"
-              >
-                <HelpCircle className="w-3 h-3" /> רמז ({player.powerups.hint})
               </button>
             </div>
           </div>
@@ -951,7 +952,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
           </div>
         </header>
 
-        <main className={`relative flex-1 min-h-0 rounded-2xl sm:rounded-3xl border p-2.5 sm:p-4 flex flex-col justify-between overflow-hidden ${theme.cardBgClass}`}>
+        <main className={`relative flex-1 min-h-0 rounded-2xl sm:rounded-3xl border p-2.5 sm:p-5 lg:p-7 flex flex-col justify-between overflow-hidden ${theme.cardBgClass}`}>
           {floatingPts !== null && (
             <div className="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 rounded-full bg-emerald-500 text-white font-black text-2xl shadow-xl anim-pop-score">
               +{floatingPts} נק׳!
