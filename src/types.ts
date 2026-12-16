@@ -11,7 +11,8 @@ export type QuestionType =
   | 'match'
   | 'reorder'
   | 'drag_drop'
-  | 'categorize';
+  | 'categorize'
+  | 'video';
 
 export interface Stage {
   id: string;
@@ -61,6 +62,7 @@ export interface Question {
   type: QuestionType;
   questionText: string;
   imageUrl?: string;
+  videoUrl?: string;
   points: number;
   timeLimit: number;
   feedback?: string;
