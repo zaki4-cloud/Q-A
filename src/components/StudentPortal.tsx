@@ -978,8 +978,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
                   השלמת שלב בהצלחה!
                 </div>
                 <div className="text-2xl sm:text-4xl font-black mt-1 text-white drop-shadow">
-                  שלב {stageTransition.stageNum}: {stageTransition.stageName}
-                </div>
+מתקדמים לשלב {stageTransition.stageNum}{stageTransition.stageName !== `שלב ${stageTransition.stageNum}` ? `: ${stageTransition.stageName}` : ''}                </div>
                 <div className="text-xs sm:text-sm text-slate-200 mt-2">
                   כל הכבוד — ממשיכים לאתגר הבא!
                 </div>
