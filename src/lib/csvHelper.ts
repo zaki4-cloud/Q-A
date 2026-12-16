@@ -188,7 +188,12 @@ export function importQuestionsFromCsv(csvText: string): { stages: Stage[]; ques
       hint,
     };
 
-    if (rawType === 'mc') {
+    if (rawType === 'mc' || rawType === 'video') {
+      if (rawType === 'video') {
+        const parts = extra.split('|');
+        const urlPart = parts.find((p) => p.trim().startsWith('http'));
+        base.videoUrl = (urlPart || imageUrl || '').trim() || undefined;
+      }
       const correctSet = new Set(correctRaw.split('|').map((s) => s.trim()).filter(Boolean));
       base.options = optionsRaw
         .split('|')

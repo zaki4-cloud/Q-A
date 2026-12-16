@@ -39,6 +39,41 @@ function shuffleArr<T>(arr: T[]): T[] {
   return copy;
 }
 
+function parseVideoEmbed(rawUrl?: string): { kind: 'iframe' | 'video'; src: string } | null {
+  const url = (rawUrl || '').trim();
+  if (!url) return null;
+
+  // YouTube (רגיל, מקוצר youtu.be, Shorts, Live, Embed)
+  const ytMatch = url.match(
+    /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/
+  );
+  if (ytMatch && ytMatch[1]) {
+    return {
+      kind: 'iframe',
+      src: 'https://www.youtube.com/embed/' + ytMatch[1] + '?rel=0&modestbranding=1&playsinline=1&controls=1',
+    };
+  }
+
+  // Google Drive (file/d/ID/view או open?id=ID או uc?id=ID)
+  const gdFileMatch = url.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/);
+  if (gdFileMatch && gdFileMatch[1]) {
+    return {
+      kind: 'iframe',
+      src: 'https://drive.google.com/file/d/' + gdFileMatch[1] + '/preview',
+    };
+  }
+  const gdIdMatch = url.match(/drive\.google\.com\/(?:open|uc)\?(?:.*&)?id=([A-Za-z0-9_-]+)/);
+  if (gdIdMatch && gdIdMatch[1]) {
+    return {
+      kind: 'iframe',
+      src: 'https://drive.google.com/file/d/' + gdIdMatch[1] + '/preview',
+    };
+  }
+
+  // קישור ישיר לקובץ וידאו (MP4 / WebM וכו')
+  return { kind: 'video', src: url };
+}
+
 export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   question,
   parentPassageText,
@@ -68,7 +103,8 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
       reorderCount >= 5 ||
       totalChars > 240 ||
       question.questionText.length > 130 ||
-      (optCount >= 4 && optsLen > 140)
+      (optCount >= 4 && optsLen > 140) ||
+      (question.type === 'video' && optCount >= 4)
     ) {
       return 'ultra' as const;
     }
@@ -78,7 +114,8 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
       totalChars > 110 ||
       question.questionText.length > 65 ||
       optCount >= 4 ||
-      !!parentPassageText
+      !!parentPassageText ||
+      question.type === 'video'
     ) {
       return 'compact' as const;
     }
@@ -99,11 +136,15 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
       ? 'text-xs sm:text-lg leading-snug'
       : baseSizes.opt;
 
-  // פונט אחיד ומודרני בכל צפיפות (תמיד Assistant + נפילה נקייה לערבית)
   const unifiedTextClass =
     density === 'ultra'
       ? 'tashkeel-safe !leading-snug !py-0.5'
       : 'tashkeel-safe';
+
+  const videoEmbed = useMemo(
+    () => (question.type === 'video' ? parseVideoEmbed(question.videoUrl) : null),
+    [question.type, question.videoUrl]
+  );
 
   const [selectedMcIds, setSelectedMcIds] = useState<string[]>([]);
   const [textInput, setTextInput] = useState('');
@@ -131,7 +172,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   const ddWordBank = useMemo(() => {
     const words = (question.dragDropWordIndices || [])
       .filter((idx) => ddTokens[idx] !== undefined)
-      .map((idx, k) => ({ key: `${idx}_${k}`, word: ddTokens[idx] }));
+      .map((idx, k) => ({ key: idx + '_' + k, word: ddTokens[idx] }));
     return shuffleArr(words);
   }, [question.id, ddTokens]);
 
@@ -139,7 +180,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
     const list: { key: string; text: string; correctCatId: string }[] = [];
     (question.categories || []).forEach((c) => {
       c.items.forEach((txt, idx) => {
-        list.push({ key: `${c.id}_${idx}_${txt}`, text: txt, correctCatId: c.id });
+        list.push({ key: c.id + '_' + idx + '_' + txt, text: txt, correctCatId: c.id });
       });
     });
     return shuffleArr(list);
@@ -167,6 +208,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   const correctAnswerSummary = useMemo(() => {
     switch (question.type) {
       case 'mc':
+      case 'video':
         return (question.options || []).filter((o) => o.isCorrect).map((o) => o.text).join(' | ');
       case 'fill_blank':
         return (question.blankAnswers || []).filter(Boolean).join(' / ');
@@ -175,13 +217,13 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
       case 'open_ended':
         return (question.openAcceptedAnswers || []).filter(Boolean).join(' / ') || 'נבדק ע״י המורה';
       case 'match':
-        return (question.matchPairs || []).map((p) => `${p.left} ↔ ${p.right}`).join(' | ');
+        return (question.matchPairs || []).map((p) => p.left + ' ↔ ' + p.right).join(' | ');
       case 'reorder':
         return (question.reorderItems || []).join(' → ');
       case 'drag_drop':
         return (question.dragDropWordIndices || []).map((i) => ddTokens[i]).filter(Boolean).join(' , ');
       case 'categorize':
-        return (question.categories || []).map((c) => `${c.name}: ${c.items.join(', ')}`).join(' | ');
+        return (question.categories || []).map((c) => c.name + ': ' + c.items.join(', ')).join(' | ');
       default:
         return '';
     }
@@ -193,17 +235,18 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
       const previewFill =
         mode === 'review' ? (question.blankAnswers || [])[0] || '_____' : textInput || '_____';
       return (
-        <div className={`font-bold ${unifiedTextClass} ${qFontClass}`}>
+        <div className={'font-bold ' + unifiedTextClass + ' ' + qFontClass}>
           {parts.map((part, idx) => (
             <React.Fragment key={idx}>
               <span>{part}</span>
               {idx < parts.length - 1 && (
                 <span
-                  className={`inline-block min-w-[68px] mx-1 px-2 py-0.5 rounded-xl border-2 text-center ${
-                    mode === 'review'
+                  className={
+                    'inline-block min-w-[68px] mx-1 px-2 py-0.5 rounded-xl border-2 text-center ' +
+                    (mode === 'review'
                       ? 'border-emerald-500 bg-emerald-100 text-emerald-900'
-                      : 'border-dashed border-indigo-500 bg-indigo-50 text-indigo-800'
-                  }`}
+                      : 'border-dashed border-indigo-500 bg-indigo-50 text-indigo-800')
+                  }
                 >
                   {previewFill}
                 </span>
@@ -213,7 +256,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         </div>
       );
     }
-    return <h2 className={`font-extrabold ${unifiedTextClass} ${qFontClass}`}>{question.questionText}</h2>;
+    return <h2 className={'font-extrabold ' + unifiedTextClass + ' ' + qFontClass}>{question.questionText}</h2>;
   };
 
   const handleMcClick = (optId: string) => {
@@ -367,6 +410,36 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
 
   return (
     <div dir={direction} className="w-full min-w-0 flex flex-col gap-1.5 sm:gap-2.5">
+      {/* נגן וידאו מובנה בדף (YouTube / Google Drive / MP4) */}
+      {question.type === 'video' && (
+        <div className="w-full max-w-xl mx-auto">
+          {videoEmbed ? (
+            <div className="w-full aspect-video max-h-[24dvh] sm:max-h-[34vh] rounded-xl overflow-hidden bg-black border border-slate-300 shadow-md">
+              {videoEmbed.kind === 'iframe' ? (
+                <iframe
+                  src={videoEmbed.src}
+                  title="סרטון שאלה"
+                  className="w-full h-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : (
+                <video
+                  src={videoEmbed.src}
+                  controls
+                  playsInline
+                  className="w-full h-full object-contain bg-black"
+                />
+              )}
+            </div>
+          ) : (
+            <div className="p-3 rounded-xl bg-slate-100 text-slate-500 text-xs text-center font-bold">
+              לא הוזן קישור לסרטון בשאלה זו
+            </div>
+          )}
+        </div>
+      )}
+
       {parentPassageText && (
         <div className="bg-amber-50/95 text-slate-900 border-2 border-amber-300 rounded-xl p-2 sm:p-3 max-h-[16dvh] sm:max-h-[24vh] overflow-y-auto shadow-inner">
           <div className="text-[10px] font-bold text-amber-800">קטע קריאה:</div>
@@ -380,9 +453,10 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
           <img
             src={question.imageUrl}
             alt=""
-            className={`${
-              density === 'ultra' ? 'max-h-14 sm:max-h-28' : density === 'compact' ? 'max-h-16 sm:max-h-32' : 'max-h-24 sm:max-h-40'
-            } max-w-full rounded-xl object-contain border border-slate-200 bg-white p-0.5 shadow shrink-0`}
+            className={
+              (density === 'ultra' ? 'max-h-14 sm:max-h-28' : density === 'compact' ? 'max-h-16 sm:max-h-32' : 'max-h-24 sm:max-h-40') +
+              ' max-w-full rounded-xl object-contain border border-slate-200 bg-white p-0.5 shadow shrink-0'
+            }
           />
         )}
       </div>
@@ -394,8 +468,8 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         </div>
       )}
 
-      {/* 01. רב ברירה - הדגשת מסגרת בולטת מאוד לתשובה הנכונה במצב review */}
-      {question.type === 'mc' && (
+      {/* 01 & 10. רב ברירה ושאלת וידאו */}
+      {(question.type === 'mc' || question.type === 'video') && (
         <div className="flex flex-col gap-1.5 min-w-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
             {(question.options || []).map((opt, idx) => {
@@ -426,15 +500,18 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                   type="button"
                   disabled={isLocked}
                   onClick={() => handleMcClick(opt.id)}
-                  className={`min-w-0 flex items-center justify-between gap-2 px-2.5 ${
-                    density === 'ultra' ? 'py-1.5 sm:py-2.5' : 'py-2 sm:py-3'
-                  } rounded-xl border-b-4 font-bold shadow-md transition-all active:translate-y-0.5 ${palette.bg} ${palette.text} ${reviewClass}`}
+                  className={
+                    'min-w-0 flex items-center justify-between gap-2 px-2.5 ' +
+                    (density === 'ultra' ? 'py-1.5 sm:py-2.5' : 'py-2 sm:py-3') +
+                    ' rounded-xl border-b-4 font-bold shadow-md transition-all active:translate-y-0.5 ' +
+                    palette.bg + ' ' + palette.text + ' ' + reviewClass
+                  }
                 >
                   <div className="flex items-center gap-2 text-start min-w-0 flex-1">
                     <span className="w-6 h-6 rounded-lg bg-black/20 flex items-center justify-center text-[11px] shrink-0">
                       {palette.shape}
                     </span>
-                    <span className={`${unifiedTextClass} min-w-0 ${optFontClass}`}>{opt.text}</span>
+                    <span className={unifiedTextClass + ' min-w-0 ' + optFontClass}>{opt.text}</span>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     {opt.imageUrl && (
@@ -477,7 +554,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                   value={textInput}
                   onChange={(e) => setTextInput(e.target.value)}
                   placeholder="יש להקליד את התשובה כאן..."
-                  className={`w-full rounded-xl border-2 border-slate-300 bg-white text-slate-900 p-2.5 focus:border-indigo-500 focus:outline-none tashkeel-safe ${optFontClass}`}
+                  className={'w-full rounded-xl border-2 border-slate-300 bg-white text-slate-900 p-2.5 focus:border-indigo-500 focus:outline-none tashkeel-safe ' + optFontClass}
                 />
               ) : (
                 <input
@@ -486,7 +563,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                   value={textInput}
                   onChange={(e) => setTextInput(e.target.value)}
                   placeholder="השלמת המילה / הביטוי..."
-                  className={`w-full rounded-xl border-2 border-slate-300 bg-white text-slate-900 px-3.5 py-2 focus:border-indigo-500 focus:outline-none tashkeel-safe ${optFontClass}`}
+                  className={'w-full rounded-xl border-2 border-slate-300 bg-white text-slate-900 px-3.5 py-2 focus:border-indigo-500 focus:outline-none tashkeel-safe ' + optFontClass}
                 />
               )}
               <button
@@ -509,9 +586,11 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
             type="button"
             disabled={isLocked}
             onClick={() => handleTrueFalse(true)}
-            className={`py-3.5 px-3 rounded-2xl border-b-4 bg-emerald-600 hover:bg-emerald-500 border-emerald-800 text-white font-extrabold flex items-center justify-center gap-2 shadow-lg ${optFontClass} ${
-              mode === 'review' ? (question.trueFalseAnswer ? 'ring-4 ring-yellow-300 !border-4 !border-white scale-[1.02]' : 'opacity-35') : ''
-            }`}
+            className={
+              'py-3.5 px-3 rounded-2xl border-b-4 bg-emerald-600 hover:bg-emerald-500 border-emerald-800 text-white font-extrabold flex items-center justify-center gap-2 shadow-lg ' +
+              optFontClass + ' ' +
+              (mode === 'review' ? (question.trueFalseAnswer ? 'ring-4 ring-yellow-300 !border-4 !border-white scale-[1.02]' : 'opacity-35') : '')
+            }
           >
             <Check className="w-5 h-5" />
             <span>נכון (אמת)</span>
@@ -520,9 +599,11 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
             type="button"
             disabled={isLocked}
             onClick={() => handleTrueFalse(false)}
-            className={`py-3.5 px-3 rounded-2xl border-b-4 bg-rose-600 hover:bg-rose-500 border-rose-800 text-white font-extrabold flex items-center justify-center gap-2 shadow-lg ${optFontClass} ${
-              mode === 'review' ? (!question.trueFalseAnswer ? 'ring-4 ring-yellow-300 !border-4 !border-white scale-[1.02]' : 'opacity-35') : ''
-            }`}
+            className={
+              'py-3.5 px-3 rounded-2xl border-b-4 bg-rose-600 hover:bg-rose-500 border-rose-800 text-white font-extrabold flex items-center justify-center gap-2 shadow-lg ' +
+              optFontClass + ' ' +
+              (mode === 'review' ? (!question.trueFalseAnswer ? 'ring-4 ring-yellow-300 !border-4 !border-white scale-[1.02]' : 'opacity-35') : '')
+            }
           >
             <X className="w-5 h-5" />
             <span>לא נכון (שקר)</span>
@@ -547,13 +628,14 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                     type="button"
                     disabled={isLocked}
                     onClick={() => setActiveLeftId(pair.id)}
-                    className={`px-2 py-1 sm:p-2 rounded-lg border text-start font-bold transition-all leading-tight break-words text-[11px] sm:text-sm tashkeel-safe !leading-snug ${
-                      isSelected
+                    className={
+                      'px-2 py-1 sm:p-2 rounded-lg border text-start font-bold transition-all leading-tight break-words text-[11px] sm:text-sm tashkeel-safe !leading-snug ' +
+                      (isSelected
                         ? 'border-amber-500 bg-amber-100 text-slate-900'
                         : chosenRight
                         ? 'border-indigo-500 bg-indigo-50 text-indigo-950'
-                        : 'border-slate-300 bg-white text-slate-900'
-                    }`}
+                        : 'border-slate-300 bg-white text-slate-900')
+                    }
                   >
                     <span className="opacity-55 ml-1">#{idx + 1}</span>
                     <span>{pair.left}</span>
@@ -571,7 +653,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                 const usedBy = Object.entries(matchedPairs).find(([, v]) => v === rightText)?.[0];
                 return (
                   <button
-                    key={`${rightText}_${idx}`}
+                    key={rightText + '_' + idx}
                     type="button"
                     disabled={isLocked || !activeLeftId}
                     onClick={() => {
@@ -579,13 +661,14 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                       setMatchedPairs((prev) => ({ ...prev, [activeLeftId]: rightText }));
                       setActiveLeftId(null);
                     }}
-                    className={`px-2 py-1 sm:p-2 rounded-lg border text-start font-bold transition-all leading-tight break-words text-[11px] sm:text-sm tashkeel-safe !leading-snug ${
-                      usedBy
+                    className={
+                      'px-2 py-1 sm:p-2 rounded-lg border text-start font-bold transition-all leading-tight break-words text-[11px] sm:text-sm tashkeel-safe !leading-snug ' +
+                      (usedBy
                         ? 'border-emerald-400 bg-emerald-50 text-emerald-950'
                         : activeLeftId
                         ? 'border-blue-400 bg-blue-50 text-slate-900'
-                        : 'border-slate-300 bg-white text-slate-800 opacity-85'
-                    }`}
+                        : 'border-slate-300 bg-white text-slate-800 opacity-85')
+                    }
                   >
                     {rightText}
                   </button>
@@ -620,14 +703,14 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         <div className="flex flex-col gap-1">
           {reorderList.map((item, idx) => (
             <div
-              key={`${item}_${idx}`}
+              key={item + '_' + idx}
               className="flex items-center justify-between gap-2 bg-white text-slate-900 border border-slate-300 rounded-xl px-2.5 py-1 shadow-sm"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-5 h-5 rounded-md bg-indigo-100 text-indigo-800 font-extrabold flex items-center justify-center text-[11px] shrink-0">
                   {idx + 1}
                 </span>
-                <span className={`font-bold ${unifiedTextClass} ${optFontClass}`}>{item}</span>
+                <span className={'font-bold ' + unifiedTextClass + ' ' + optFontClass}>{item}</span>
               </div>
               {!isLocked && (
                 <div className="flex items-center gap-1 shrink-0">
@@ -670,7 +753,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
             {ddTokens.map((tok, idx) => {
               if (!ddBlankSet.has(idx)) {
                 return (
-                  <span key={idx} className={`font-semibold ${optFontClass}`}>
+                  <span key={idx} className={'font-semibold ' + optFontClass}>
                     {tok}
                   </span>
                 );
@@ -702,13 +785,14 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                       }
                     }
                   }}
-                  className={`min-w-[60px] px-2 py-0.5 rounded-lg border font-bold transition-all text-xs sm:text-sm ${
-                    mode === 'review'
+                  className={
+                    'min-w-[60px] px-2 py-0.5 rounded-lg border font-bold transition-all text-xs sm:text-sm ' +
+                    (mode === 'review'
                       ? 'bg-emerald-600 text-white border-emerald-700'
                       : filledWord
                       ? 'bg-indigo-600 text-white border-indigo-700'
-                      : 'bg-amber-50 text-amber-800 border-dashed border-amber-500'
-                  }`}
+                      : 'bg-amber-50 text-amber-800 border-dashed border-amber-500')
+                  }
                 >
                   {filledWord || '___'}
                 </button>
@@ -739,13 +823,14 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                         }
                       }}
                       disabled={isUsedUp}
-                      className={`px-2 py-0.5 rounded-lg font-bold border text-xs sm:text-sm tashkeel-safe ${
-                        isUsedUp
+                      className={
+                        'px-2 py-0.5 rounded-lg font-bold border text-xs sm:text-sm tashkeel-safe ' +
+                        (isUsedUp
                           ? 'opacity-30 bg-slate-200 text-slate-500 border-slate-300'
                           : ddSelectedWordIdx === bIdx
                           ? 'bg-amber-400 text-slate-950 border-amber-600 scale-105'
-                          : 'bg-white text-slate-900 border-indigo-300'
-                      }`}
+                          : 'bg-white text-slate-900 border-indigo-300')
+                      }
                     >
                       {item.word}
                     </button>
@@ -779,11 +864,12 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                     draggable
                     onDragStart={(e) => e.dataTransfer.setData('text/plain', it.key)}
                     onClick={() => setCatSelectedItemKey(it.key)}
-                    className={`px-2 py-0.5 rounded-lg font-bold border text-xs sm:text-sm tashkeel-safe ${
-                      catSelectedItemKey === it.key
+                    className={
+                      'px-2 py-0.5 rounded-lg font-bold border text-xs sm:text-sm tashkeel-safe ' +
+                      (catSelectedItemKey === it.key
                         ? 'bg-amber-400 text-slate-950 border-amber-600 scale-105'
-                        : 'bg-white text-slate-900 border-indigo-300'
-                    }`}
+                        : 'bg-white text-slate-900 border-indigo-300')
+                    }
                   >
                     {it.text}
                   </button>
@@ -793,7 +879,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
 
           <div
             className="grid gap-1.5"
-            style={{ gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, (question.categories || []).length))}, minmax(0, 1fr))` }}
+            style={{ gridTemplateColumns: 'repeat(' + Math.min(4, Math.max(1, (question.categories || []).length)) + ', minmax(0, 1fr))' }}
           >
             {(question.categories || []).map((cat) => {
               const itemsHere = catAllItems.filter((it) => catAssigned[it.key] === cat.id);
@@ -812,9 +898,11 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                       setCatSelectedItemKey(null);
                     }
                   }}
-                  className={`rounded-xl border p-1.5 min-h-[68px] flex flex-col gap-1 transition-all cursor-pointer ${
-                    catSelectedItemKey ? 'border-amber-500 bg-amber-50/90' : 'border-slate-300 bg-white/95'
-                  } text-slate-900`}
+                  className={
+                    'rounded-xl border p-1.5 min-h-[68px] flex flex-col gap-1 transition-all cursor-pointer ' +
+                    (catSelectedItemKey ? 'border-amber-500 bg-amber-50/90' : 'border-slate-300 bg-white/95') +
+                    ' text-slate-900'
+                  }
                 >
                   <div className="font-extrabold text-center pb-0.5 border-b border-slate-200 text-xs tashkeel-safe">
                     {cat.name}
@@ -859,7 +947,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
       )}
 
       {mode === 'review' && correctAnswerSummary && (
-        <div className={`mt-1 px-2.5 py-1.5 rounded-xl bg-emerald-100 border-2 border-emerald-400 text-emerald-950 font-bold flex items-center gap-2 ${correctAnswerSummary.length > 60 ? 'text-[11px] sm:text-xs leading-snug' : 'text-xs sm:text-sm tashkeel-safe'}`}>
+        <div className={'mt-1 px-2.5 py-1.5 rounded-xl bg-emerald-100 border-2 border-emerald-400 text-emerald-950 font-bold flex items-center gap-2 ' + (correctAnswerSummary.length > 60 ? 'text-[11px] sm:text-xs leading-snug' : 'text-xs sm:text-sm tashkeel-safe')}>
           <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
           <span>התשובה הנכונה: {correctAnswerSummary}</span>
         </div>

@@ -14,15 +14,24 @@ import {
   Play,
   Plus,
   Save,
+  Send,
   Sparkles,
   Trash2,
   Upload,
+  Video,
+  X,
 } from 'lucide-react';
 import { ThemeBackground } from './ThemeBackground';
 import { TeacherLiveControl } from './TeacherLiveControl';
 import { THEMES } from '../data/themes';
 import { downloadCsvTemplate, importQuestionsFromCsv } from '../lib/csvHelper';
-import { loadGlobalThemeAudioUrls, removeGlobalThemeAudioUrl, saveGlobalThemeAudioUrl, supabase, uploadImageAsset } from '../lib/supabase';
+import {
+  loadGlobalThemeAudioUrls,
+  removeGlobalThemeAudioUrl,
+  saveGlobalThemeAudioUrl,
+  supabase,
+  uploadImageAsset,
+} from '../lib/supabase';
 import {
   AudioUrls,
   FontSizeLevel,
@@ -54,6 +63,7 @@ const QUESTION_TYPE_LABELS: { id: QuestionType; label: string }[] = [
   { id: 'reorder', label: '07 סידור מחדש' },
   { id: 'drag_drop', label: '08 גרירה למחסן מילים' },
   { id: 'categorize', label: '09 מיון לקטגוריות' },
+  { id: 'video', label: '10 שאלת וידאו' },
 ];
 
 function createEmptyQuestion(stageId: string, type: QuestionType = 'mc'): Question {
@@ -62,6 +72,7 @@ function createEmptyQuestion(stageId: string, type: QuestionType = 'mc'): Questi
     stageId,
     type,
     questionText: '',
+    videoUrl: '',
     points: 100,
     timeLimit: 20,
     feedback: '',
@@ -91,7 +102,7 @@ function createEmptyQuestion(stageId: string, type: QuestionType = 'mc'): Questi
 }
 
 function createNewGameDraft(ownerCode: string): GameRecord {
-  const s1: Stage = { id: `st_${uid()}`, number: 1, name: 'שלב 1' };
+  const s1: Stage = { id: 'st_' + uid(), number: 1, name: 'שלב 1' };
   return {
     id: '',
     pin_code: genPin(),
@@ -104,6 +115,23 @@ function createNewGameDraft(ownerCode: string): GameRecord {
     stages: [s1],
     questions: [createEmptyQuestion(s1.id, 'mc')],
   };
+}
+
+function cloneQuestionWithFreshIds(q: Question, targetStageId: string): Question {
+  const copy = JSON.parse(JSON.stringify(q)) as Question;
+  copy.id = uid();
+  copy.stageId = targetStageId;
+  if (copy.options) copy.options = copy.options.map((o) => ({ ...o, id: uid() }));
+  if (copy.matchPairs) copy.matchPairs = copy.matchPairs.map((p) => ({ ...p, id: uid() }));
+  if (copy.categories) copy.categories = copy.categories.map((c) => ({ ...c, id: uid() }));
+  if (copy.subQuestions) {
+    copy.subQuestions = copy.subQuestions.map((s) => ({
+      ...s,
+      id: uid(),
+      options: (s.options || []).map((o) => ({ ...o, id: uid() })),
+    }));
+  }
+  return copy;
 }
 
 export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }) => {
@@ -119,11 +147,19 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
 
   const [games, setGames] = useState<GameRecord[]>([]);
   const [draft, setDraft] = useState<GameRecord>(() => createNewGameDraft('Z0404'));
+  const [stageReassignedOrder, setStageReassignedOrder] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+
   const [showAudioModal, setShowAudioModal] = useState(false);
   const [globalAudioUrls, setGlobalAudioUrls] = useState<AudioUrls>({});
   const [audioUploadingTheme, setAudioUploadingTheme] = useState<ThemeId | null>(null);
+
+  // חלונית "יצא שאלות"
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportSelectedIds, setExportSelectedIds] = useState<string[]>([]);
+  const [exportTargetGameId, setExportTargetGameId] = useState<string>('');
+  const [exporting, setExporting] = useState(false);
 
   const [liveContext, setLiveContext] = useState<{ game: GameRecord; session: GameSession } | null>(null);
 
@@ -148,6 +184,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
     setAuthCode(rec.code);
     setIsAdmin(rec.is_admin);
     setDraft(createNewGameDraft(rec.code));
+    setStageReassignedOrder([]);
   };
 
   const loadWorkspace = async () => {
@@ -160,7 +197,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
       if (pwdData) setPasswords(pwdData as TeacherPassword[]);
       if (gData) setGames(gData as GameRecord[]);
     } else {
-      // מורה יורש את משחקי האדמין (Z0404) + סביבת העבודה האישית של הסיסמה שלו
       const { data: gData } = await supabase
         .from('games')
         .select('*')
@@ -185,7 +221,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
       label: newPwdLabel.trim() || 'מורה',
       is_admin: false,
     });
-    if (error) return alert(`שגיאה בהוספת סיסמה: ${error.message}`);
+    if (error) return alert('שגיאה בהוספת סיסמה: ' + error.message);
     setNewPwdCode('');
     setNewPwdLabel('');
     loadWorkspace();
@@ -193,7 +229,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
 
   const deletePassword = async (p: TeacherPassword) => {
     if (p.is_admin) return;
-    if (!confirm(`למחוק את הסיסמה ${p.code}? המשחקים שנוצרו תחתיה יימחקו.`)) return;
+    if (!confirm('למחוק את הסיסמה ' + p.code + '? המשחקים שנוצרו תחתיה יימחקו.')) return;
     await supabase.from('teacher_passwords').delete().eq('id', p.id);
     loadWorkspace();
   };
@@ -223,10 +259,14 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
     }
     for (let i = 0; i < draft.questions.length; i++) {
       const q = draft.questions[i];
-      if (q.type === 'mc') {
+      if (q.type === 'video' && !q.videoUrl?.trim()) {
+        alert('שאלה מספר ' + (i + 1) + ': יש להזין קישור לסרטון!');
+        return false;
+      }
+      if (q.type === 'mc' || q.type === 'video') {
         const hasCorrect = (q.options || []).some((o) => o.isCorrect && o.text.trim());
         if (!hasCorrect) {
-          alert(`שאלה מספר ${i + 1}: שכחת לסמן ב-V תשובה נכונה אחת לפחות!`);
+          alert('שאלה מספר ' + (i + 1) + ': שכחת לסמן ב-V תשובה נכונה אחת לפחות!');
           return false;
         }
       }
@@ -234,7 +274,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
         const subs = q.subQuestions || [];
         for (let sIdx = 0; sIdx < subs.length; sIdx++) {
           if (subs[sIdx].type === 'mc' && !subs[sIdx].options.some((o) => o.isCorrect)) {
-            alert(`שאלה מספר ${i + 1} (תת-שאלה ${sIdx + 1}): יש לסמן תשובה נכונה!`);
+            alert('שאלה מספר ' + (i + 1) + ' (תת-שאלה ' + (sIdx + 1) + '): יש לסמן תשובה נכונה!');
             return false;
           }
         }
@@ -247,6 +287,24 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
     if (!validateGameBeforeSave()) return null;
     setSaving(true);
     try {
+      // סידור אוטומטי בעת שמירה: שאלה ששונה לה שלב עוברת מיד אחרי השאלה האחרונה באותו שלב
+      const sortedStages = [...draft.stages].sort((a, b) => a.number - b.number);
+      const reassignedSet = new Set(stageReassignedOrder);
+      const reorderedQuestions: Question[] = [];
+
+      for (const st of sortedStages) {
+        const unchangedInStage = draft.questions.filter(
+          (q) => q.stageId === st.id && !reassignedSet.has(q.id)
+        );
+        const reassignedToStage = stageReassignedOrder
+          .map((id) => draft.questions.find((q) => q.id === id && q.stageId === st.id))
+          .filter((q): q is Question => !!q);
+        reorderedQuestions.push(...unchangedInStage, ...reassignedToStage);
+      }
+      const seenIds = new Set(reorderedQuestions.map((q) => q.id));
+      const leftovers = draft.questions.filter((q) => !seenIds.has(q.id));
+      const finalQuestions = [...reorderedQuestions, ...leftovers];
+
       const isExistingMine = draft.id && draft.owner_code === authCode;
       const payload = {
         pin_code: draft.pin_code || genPin(),
@@ -256,8 +314,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
         direction: draft.direction,
         font_size: draft.font_size,
         audio_urls: { showTotalQuestions: draft.audio_urls?.showTotalQuestions !== false },
-        stages: draft.stages,
-        questions: draft.questions,
+        stages: sortedStages,
+        questions: finalQuestions,
         updated_at: new Date().toISOString(),
       };
 
@@ -265,17 +323,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
         ? await supabase.from('games').update(payload).eq('id', draft.id).select().single()
         : await supabase
             .from('games')
-            .insert({ ...payload, pin_code: isExistingMine ? payload.pin_code : draft.id ? genPin() : payload.pin_code })
+            .insert({ ...payload, pin_code: draft.id ? genPin() : payload.pin_code })
             .select()
             .single();
 
       if (res.error) throw res.error;
       const saved = res.data as GameRecord;
+      setStageReassignedOrder([]);
       setDraft(saved);
       await loadWorkspace();
       return saved;
     } catch (err) {
-      alert(`שגיאה בשמירה: ${(err as Error).message}`);
+      alert('שגיאה בשמירה: ' + (err as Error).message);
       return null;
     } finally {
       setSaving(false);
@@ -300,7 +359,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
       .single();
 
     if (error || !data) {
-      alert(`שגיאה בהפעלת סשן: ${error?.message}`);
+      alert('שגיאה בהפעלת סשן: ' + (error?.message || ''));
       return;
     }
     setLiveContext({ game: saved, session: data as GameSession });
@@ -312,12 +371,19 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
     try {
       const text = await file.text();
       const imported = importQuestionsFromCsv(text);
+      setStageReassignedOrder([]);
       setDraft((prev) => ({
         ...prev,
         stages: imported.stages.length > 0 ? imported.stages : prev.stages,
         questions: imported.questions,
       }));
-      alert(`נטענו ${imported.questions.length} שאלות ב-${imported.stages.length} שלבים בהצלחה! ניתן להוסיף כעת תמונות ולשמור.`);
+      alert(
+        'נטענו ' +
+          imported.questions.length +
+          ' שאלות ב-' +
+          imported.stages.length +
+          ' שלבים בהצלחה! ניתן להוסיף כעת תמונות ולשמור.'
+      );
     } catch (err) {
       alert((err as Error).message);
     }
@@ -325,13 +391,95 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
   };
 
   const cloneAdminGame = (g: GameRecord) => {
+    setStageReassignedOrder([]);
     setDraft({
       ...g,
       id: '',
       pin_code: genPin(),
       owner_code: authCode,
-      title: `${g.title} (העתק)`,
+      title: g.title + ' (העתק)',
     });
+  };
+
+  // פתיחת חלונית "יצא שאלות"
+  const myTargetGames = games.filter((g) => g.owner_code === authCode && g.id !== draft.id);
+
+  const openExportModal = () => {
+    setExportSelectedIds([]);
+    setExportTargetGameId(myTargetGames[0]?.id || '');
+    setShowExportModal(true);
+  };
+
+  const handleExportQuestions = async () => {
+    if (exportSelectedIds.length === 0) return alert('יש לסמן לפחות שאלה אחת לייצוא.');
+    const targetGame = myTargetGames.find((g) => g.id === exportTargetGameId);
+    if (!targetGame) return alert('יש לבחור משחק יעד.');
+
+    setExporting(true);
+    try {
+      const nextStages: Stage[] = [...(targetGame.stages || [])];
+      let nextQuestions: Question[] = [...(targetGame.questions || [])];
+      const selectedQs = draft.questions.filter((q) => exportSelectedIds.includes(q.id));
+
+      for (const srcQ of selectedQs) {
+        const srcStage = draft.stages.find((s) => s.id === srcQ.stageId) || {
+          id: 's1',
+          number: 1,
+          name: 'שלב 1',
+        };
+        let targetStage = nextStages.find((s) => s.number === srcStage.number);
+        if (!targetStage) {
+          targetStage = {
+            id: 'st_' + uid(),
+            number: srcStage.number,
+            name: srcStage.name,
+            imageUrl: srcStage.imageUrl,
+          };
+          nextStages.push(targetStage);
+          nextStages.sort((a, b) => a.number - b.number);
+        }
+
+        const clonedQ = cloneQuestionWithFreshIds(srcQ, targetStage.id);
+        // הכנסת השאלה אחרי השאלה האחרונה מאותו שלב במשחק היעד
+        let insertAt = -1;
+        for (let idx = 0; idx < nextQuestions.length; idx++) {
+          if (nextQuestions[idx].stageId === targetStage.id) insertAt = idx + 1;
+        }
+        if (insertAt >= 0) {
+          nextQuestions.splice(insertAt, 0, clonedQ);
+        } else {
+          nextQuestions.push(clonedQ);
+        }
+      }
+
+      // סידור נקי של שאלות היעד לפי סדר השלבים
+      const sortedTargetStages = [...nextStages].sort((a, b) => a.number - b.number);
+      const orderedByStage: Question[] = [];
+      for (const st of sortedTargetStages) {
+        orderedByStage.push(...nextQuestions.filter((q) => q.stageId === st.id));
+      }
+      const seen = new Set(orderedByStage.map((q) => q.id));
+      nextQuestions = [...orderedByStage, ...nextQuestions.filter((q) => !seen.has(q.id))];
+
+      const { error } = await supabase
+        .from('games')
+        .update({
+          stages: sortedTargetStages,
+          questions: nextQuestions,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', targetGame.id);
+
+      if (error) throw error;
+
+      await loadWorkspace();
+      setShowExportModal(false);
+      alert('יוצאו ' + selectedQs.length + ' שאלות בהצלחה למשחק "' + targetGame.title + '"!');
+    } catch (err) {
+      alert('שגיאה בייצוא השאלות: ' + (err as Error).message);
+    } finally {
+      setExporting(false);
+    }
   };
 
   const updateQuestion = (qId: string, patch: Partial<Question>) => {
@@ -366,7 +514,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
     );
   }
 
-  // מסך התחברות מורה
   if (!authCode) {
     return (
       <ThemeBackground themeId="classic" className="flex flex-col items-center p-4">
@@ -408,14 +555,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
   const showTotalQuestions = draft.audio_urls?.showTotalQuestions !== false;
 
   return (
-    <ThemeBackground themeId={draft.theme} className="w-full max-w-full  p-2 sm:p-5">
+    <ThemeBackground themeId={draft.theme} className="w-full max-w-full p-2 sm:p-5">
       <div className="max-w-6xl xl:max-w-7xl mx-auto w-full min-w-0 flex flex-col gap-4 pb-12">
-        {/* סרגל עליון למורה - רספונסיבי ללא גלישה שמאלה */}
         <header className="w-full min-w-0 bg-slate-950/80 text-white backdrop-blur-md rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5 border border-white/15">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <span className="font-extrabold text-base sm:text-xl">עורך המשחקים</span>
             <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/30 border border-indigo-400/40 text-xs font-bold">
-              {isAdmin ? `אדמין (${authCode})` : `מורה (${authCode})`}
+              {isAdmin ? 'אדמין (' + authCode + ')' : 'מורה (' + authCode + ')'}
             </span>
           </div>
 
@@ -431,7 +577,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
             )}
             <button
               type="button"
-              onClick={() => setDraft(createNewGameDraft(authCode))}
+              onClick={() => {
+                setStageReassignedOrder([]);
+                setDraft(createNewGameDraft(authCode));
+              }}
               className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs sm:text-sm font-bold flex items-center gap-1"
             >
               <Plus className="w-4 h-4" /> משחק חדש
@@ -449,7 +598,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
           </div>
         </header>
 
-        {/* פאנל ניהול 5 סיסמאות מורים (לאדמין בלבד) */}
         {isAdmin && showPwdPanel && (
           <div className="w-full min-w-0 bg-white/95 rounded-2xl p-4 text-slate-900 shadow-xl border border-amber-300 flex flex-col gap-3">
             <h3 className="font-extrabold text-lg">ניהול סיסמאות מורים (עד 5 סיסמאות בנוסף ל-Z0404)</h3>
@@ -490,7 +638,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
           </div>
         )}
 
-        {/* רשימת משחקים שמורים בענן */}
         <section className="w-full min-w-0 bg-white/95 rounded-2xl p-3 sm:p-4 text-slate-900 shadow-lg flex flex-col gap-2">
           <div className="font-extrabold text-sm sm:text-base">
             המשחקים השמורים בענן (כולל תבניות אדמין לירושה):
@@ -502,13 +649,17 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
               return (
                 <div
                   key={g.id}
-                  className={`shrink-0 rounded-xl border-2 p-2.5 flex items-center gap-2 ${
-                    isSelected ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 bg-white'
-                  }`}
+                  className={
+                    'shrink-0 rounded-xl border-2 p-2.5 flex items-center gap-2 ' +
+                    (isSelected ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 bg-white')
+                  }
                 >
                   <button
                     type="button"
-                    onClick={() => setDraft(g)}
+                    onClick={() => {
+                      setStageReassignedOrder([]);
+                      setDraft(g);
+                    }}
                     className="text-start"
                   >
                     <div className="font-extrabold text-sm max-w-[160px] truncate">{g.title}</div>
@@ -533,7 +684,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
           </div>
         </section>
 
-        {/* הגדרות המשחק + כפתורי הפעלה ו-CSV */}
         <section className="w-full min-w-0 bg-white/95 rounded-2xl p-3 sm:p-5 text-slate-900 shadow-xl flex flex-col gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 min-w-0">
             <div className="min-w-0">
@@ -588,7 +738,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
               </div>
             </div>
 
-            {/* תיקון 3: כפתור ייעודי להצגת/הסתרת סך השאלות לתלמיד */}
             <div className="min-w-0 flex flex-col justify-end">
               <label className="text-xs font-bold text-slate-600">תצוגת כמות שאלות למשתתפים</label>
               <button
@@ -599,11 +748,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                     audio_urls: { ...(p.audio_urls || {}), showTotalQuestions: !showTotalQuestions },
                   }))
                 }
-                className={`mt-0.5 w-full rounded-xl border-2 px-3 py-2 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 ${
-                  showTotalQuestions
+                className={
+                  'mt-0.5 w-full rounded-xl border-2 px-3 py-2 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 ' +
+                  (showTotalQuestions
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                    : 'border-slate-300 bg-slate-100 text-slate-700'
-                }`}
+                    : 'border-slate-300 bg-slate-100 text-slate-700')
+                }
               >
                 {showTotalQuestions ? <Eye className="w-4 h-4 shrink-0" /> : <EyeOff className="w-4 h-4 shrink-0" />}
                 <span>{showTotalQuestions ? 'מציג סך שאלות: פעיל' : 'סך שאלות: מוסתר'}</span>
@@ -611,7 +761,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
             </div>
           </div>
 
-          {/* כפתורי פעולה: שמירה, הפעלה, CSV, קבצי MP3 */}
           <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
             <button
               type="button"
@@ -634,6 +783,14 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
               className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold text-sm flex items-center gap-1.5 shadow"
             >
               <Sparkles className="w-4 h-4" /> הפעל תרגול אישי
+            </button>
+
+            <button
+              type="button"
+              onClick={openExportModal}
+              className="px-3.5 py-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-950 font-extrabold text-xs sm:text-sm flex items-center gap-1.5 border border-sky-300"
+            >
+              <Send className="w-4 h-4" /> יצא שאלות
             </button>
 
             <button
@@ -722,7 +879,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
           )}
         </section>
 
-        {/* שלבי המשחק */}
         <section className="w-full min-w-0 bg-white/95 rounded-2xl p-3 sm:p-5 text-slate-900 shadow-lg flex flex-col gap-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <h3 className="font-extrabold text-lg">שלבי המשחק ({draft.stages.length})</h3>
@@ -733,7 +889,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                   ...p,
                   stages: [
                     ...p.stages,
-                    { id: `st_${uid()}`, number: p.stages.length + 1, name: `שלב ${p.stages.length + 1}` },
+                    { id: 'st_' + uid(), number: p.stages.length + 1, name: 'שלב ' + (p.stages.length + 1) },
                   ],
                 }))
               }
@@ -743,7 +899,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {draft.stages.map((st, idx) => (
+            {draft.stages.map((st) => (
               <div key={st.id} className="min-w-0 flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
                 <span className="w-7 h-7 rounded-lg bg-indigo-600 text-white font-extrabold flex items-center justify-center text-xs shrink-0">
                   {st.number}
@@ -791,18 +947,15 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
-                {idx === -1 && null}
               </div>
             ))}
           </div>
         </section>
 
-        {/* עורך השאלות */}
         <section className="w-full min-w-0 flex flex-col gap-3">
           {draft.questions.map((q, qIdx) => (
             <React.Fragment key={q.id}>
               <div className="w-full min-w-0 bg-white/95 rounded-2xl p-3 sm:p-5 text-slate-900 shadow-lg border border-slate-200 flex flex-col gap-3">
-                {/* כותרת שאלה + הזזה + מחיקה */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-extrabold text-xs sm:text-sm">
@@ -810,8 +963,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                     </span>
                     <select
                       value={q.stageId}
-                      onChange={(e) => updateQuestion(q.id, { stageId: e.target.value })}
-                      className="rounded-lg border px-2 py-1 text-xs sm:text-sm font-bold bg-slate-50 max-w-[140px]"
+                      onChange={(e) => {
+                        const newStageId = e.target.value;
+                        updateQuestion(q.id, { stageId: newStageId });
+                        setStageReassignedOrder((prev) => [...prev.filter((id) => id !== q.id), q.id]);
+                      }}
+                      className="rounded-lg border px-2 py-1 text-xs sm:text-sm font-bold bg-slate-50 max-w-[150px]"
                     >
                       {draft.stages.map((s) => (
                         <option key={s.id} value={s.id}>
@@ -822,7 +979,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                     <select
                       value={q.type}
                       onChange={(e) => updateQuestion(q.id, { type: e.target.value as QuestionType })}
-                      className="rounded-lg border px-2 py-1 text-xs sm:text-sm font-bold bg-amber-50 max-w-[175px]"
+                      className="rounded-lg border px-2 py-1 text-xs sm:text-sm font-bold bg-amber-50 max-w-[180px]"
                     >
                       {QUESTION_TYPE_LABELS.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -869,7 +1026,24 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                   </div>
                 </div>
 
-                {/* טקסט השאלה + העלאת תמונה */}
+                {/* 10 שאלת וידאו: שדה קישור לסרטון */}
+                {q.type === 'video' && (
+                  <div className="flex flex-col gap-1 bg-sky-50 p-3 rounded-xl border border-sky-200 min-w-0">
+                    <label className="text-xs font-extrabold text-sky-900 flex items-center gap-1.5">
+                      <Video className="w-4 h-4 text-sky-600" />
+                      <span>קישור לסרטון (YouTube / Google Drive / קישור MP4 ישיר):</span>
+                    </label>
+                    <input
+                      type="url"
+                      dir="ltr"
+                      value={q.videoUrl || ''}
+                      onChange={(e) => updateQuestion(q.id, { videoUrl: e.target.value })}
+                      placeholder="https://www.youtube.com/watch?v=... או https://drive.google.com/file/d/..."
+                      className="w-full min-w-0 rounded-xl border border-sky-300 bg-white px-3 py-2 text-sm font-mono"
+                    />
+                  </div>
+                )}
+
                 <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-start min-w-0">
                   <textarea
                     rows={2}
@@ -900,19 +1074,20 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                   </div>
                 </div>
 
-                {/* 01 רב ברירה */}
-                {q.type === 'mc' && (
+                {/* 01 & 10 רב ברירה ושאלת וידאו */}
+                {(q.type === 'mc' || q.type === 'video') && (
                   <div className="flex flex-col gap-2 min-w-0">
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <span className="text-xs font-bold text-slate-600">תשובות (עד 5) — סמן ב-V את הנכונה:</span>
                       <button
                         type="button"
                         onClick={() => updateQuestion(q.id, { multiSelect: !q.multiSelect })}
-                        className={`px-3 py-1 rounded-lg text-xs font-extrabold border ${
-                          q.multiSelect
+                        className={
+                          'px-3 py-1 rounded-lg text-xs font-extrabold border ' +
+                          (q.multiSelect
                             ? 'bg-indigo-600 text-white border-indigo-700'
-                            : 'bg-slate-100 text-slate-700 border-slate-300'
-                        }`}
+                            : 'bg-slate-100 text-slate-700 border-slate-300')
+                        }
                       >
                         {q.multiSelect ? 'מצב Multi-Select פעיל ✓' : 'הפעל ריבוי תשובות נכונות'}
                       </button>
@@ -945,7 +1120,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                               ),
                             })
                           }
-                          placeholder={`אפשרות ${oIdx + 1}`}
+                          placeholder={'אפשרות ' + (oIdx + 1)}
                           className="flex-1 min-w-0 rounded-xl border px-3 py-1.5 text-sm font-semibold tashkeel-safe"
                         />
                         <label className="p-1.5 rounded-lg bg-slate-100 cursor-pointer shrink-0" title="תמונה לתשובה">
@@ -997,7 +1172,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                   </div>
                 )}
 
-                {/* 02 השלמת חסר (תיקון 1: כמה תשובות אפשריות עם כפתור +) */}
                 {q.type === 'fill_blank' && (
                   <div className="flex flex-col gap-2 min-w-0 bg-slate-50 p-3 rounded-xl border">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1008,7 +1182,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                         type="button"
                         onClick={() =>
                           updateQuestion(q.id, {
-                            questionText: `${q.questionText}${q.questionText.endsWith(' ') || !q.questionText ? '' : ' '}___`,
+                            questionText:
+                              q.questionText +
+                              (q.questionText.endsWith(' ') || !q.questionText ? '' : ' ') +
+                              '___',
                           })
                         }
                         className="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 text-xs font-bold"
@@ -1026,7 +1203,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                             base[aIdx] = e.target.value;
                             updateQuestion(q.id, { blankAnswers: base });
                           }}
-                          placeholder={`תשובה אפשרית ${aIdx + 1}`}
+                          placeholder={'תשובה אפשרית ' + (aIdx + 1)}
                           className="flex-1 min-w-0 rounded-xl border px-3 py-1.5 text-sm font-bold tashkeel-safe bg-white"
                         />
                         {(q.blankAnswers || []).length > 1 && (
@@ -1058,31 +1235,31 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                   </div>
                 )}
 
-                {/* 03 אמת / שקר */}
                 {q.type === 'true_false' && (
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => updateQuestion(q.id, { trueFalseAnswer: true })}
-                      className={`flex-1 py-2 rounded-xl font-bold border-2 ${
-                        q.trueFalseAnswer ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-slate-700'
-                      }`}
+                      className={
+                        'flex-1 py-2 rounded-xl font-bold border-2 ' +
+                        (q.trueFalseAnswer ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-slate-700')
+                      }
                     >
                       נכון (אמת)
                     </button>
                     <button
                       type="button"
                       onClick={() => updateQuestion(q.id, { trueFalseAnswer: false })}
-                      className={`flex-1 py-2 rounded-xl font-bold border-2 ${
-                        !q.trueFalseAnswer ? 'bg-rose-600 text-white border-rose-700' : 'bg-white text-slate-700'
-                      }`}
+                      className={
+                        'flex-1 py-2 rounded-xl font-bold border-2 ' +
+                        (!q.trueFalseAnswer ? 'bg-rose-600 text-white border-rose-700' : 'bg-white text-slate-700')
+                      }
                     >
                       לא נכון (שקר)
                     </button>
                   </div>
                 )}
 
-                {/* 04 שאלה פתוחה */}
                 {q.type === 'open_ended' && (
                   <input
                     dir={draft.direction}
@@ -1097,7 +1274,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                   />
                 )}
 
-                {/* 05 קטע קריאה + תת שאלות */}
                 {q.type === 'passage' && (
                   <div className="flex flex-col gap-2 bg-amber-50 p-3 rounded-xl border border-amber-200 min-w-0">
                     <textarea
@@ -1207,7 +1383,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                                       ),
                                     })
                                   }
-                                  placeholder={`תשובה ${oi + 1}`}
+                                  placeholder={'תשובה ' + (oi + 1)}
                                   className="flex-1 min-w-0 rounded border px-2 py-1 text-xs tashkeel-safe"
                                 />
                               </div>
@@ -1257,7 +1433,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                                   ),
                                 })
                               }
-                              className={`px-3 py-1 rounded font-bold ${sub.trueFalseAnswer ? 'bg-emerald-600 text-white' : 'bg-slate-100'}`}
+                              className={'px-3 py-1 rounded font-bold ' + (sub.trueFalseAnswer ? 'bg-emerald-600 text-white' : 'bg-slate-100')}
                             >
                               אמת
                             </button>
@@ -1270,7 +1446,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                                   ),
                                 })
                               }
-                              className={`px-3 py-1 rounded font-bold ${!sub.trueFalseAnswer ? 'bg-rose-600 text-white' : 'bg-slate-100'}`}
+                              className={'px-3 py-1 rounded font-bold ' + (!sub.trueFalseAnswer ? 'bg-rose-600 text-white' : 'bg-slate-100')}
                             >
                               שקר
                             </button>
@@ -1306,7 +1482,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                   </div>
                 )}
 
-                {/* 06 התאמה */}
                 {q.type === 'match' && (
                   <div className="flex flex-col gap-2 min-w-0">
                     {(q.matchPairs || []).map((pair, pIdx) => (
@@ -1321,7 +1496,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                               ),
                             })
                           }
-                          placeholder={`מושג ימין ${pIdx + 1}`}
+                          placeholder={'מושג ימין ' + (pIdx + 1)}
                           className="w-full min-w-0 rounded-lg border px-2.5 py-1.5 text-sm tashkeel-safe"
                         />
                         <div className="flex items-center gap-1.5 min-w-0">
@@ -1335,7 +1510,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                                 ),
                               })
                             }
-                            placeholder={`התאמה ${pIdx + 1}`}
+                            placeholder={'התאמה ' + (pIdx + 1)}
                             className="flex-1 min-w-0 rounded-lg border px-2.5 py-1.5 text-sm tashkeel-safe"
                           />
                           {(q.matchPairs || []).length > 2 && (
@@ -1368,7 +1543,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                   </div>
                 )}
 
-                {/* 07 סידור מחדש */}
                 {q.type === 'reorder' && (
                   <div className="flex flex-col gap-1.5 min-w-0">
                     <span className="text-xs font-bold text-slate-600">הרשימה בסדר הנכון (מלמעלה למטה):</span>
@@ -1397,7 +1571,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                   </div>
                 )}
 
-                {/* 08 גרירה למחסן מילים */}
                 {q.type === 'drag_drop' && (
                   <div className="flex flex-col gap-2 min-w-0 bg-slate-50 p-3 rounded-xl border">
                     <textarea
@@ -1416,16 +1589,17 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                           const active = (q.dragDropWordIndices || []).includes(wIdx);
                           return (
                             <button
-                              key={`${word}_${wIdx}`}
+                              key={word + '_' + wIdx}
                               type="button"
                               onClick={() => {
                                 const cur = q.dragDropWordIndices || [];
                                 const next = active ? cur.filter((i) => i !== wIdx) : [...cur, wIdx].sort((a, b) => a - b);
                                 updateQuestion(q.id, { dragDropWordIndices: next });
                               }}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
-                                active ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-white text-slate-800'
-                              }`}
+                              className={
+                                'px-2.5 py-1 rounded-lg text-xs font-bold border ' +
+                                (active ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-white text-slate-800')
+                              }
                             >
                               {word}
                             </button>
@@ -1435,7 +1609,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                   </div>
                 )}
 
-                {/* 09 מיון לקטגוריות */}
                 {q.type === 'categorize' && (
                   <div className="flex flex-col gap-2 min-w-0">
                     {(q.categories || []).map((cat) => (
@@ -1517,7 +1690,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                   </div>
                 )}
 
-                {/* פידבק + רמז אופציונלי */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-100 min-w-0">
                   <input
                     dir={draft.direction}
@@ -1536,7 +1708,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
                 </div>
               </div>
 
-              {/* כפתור פלוס קטן להוספת שאלה בין כל שתי שאלות */}
               <div className="flex justify-center">
                 <button
                   type="button"
@@ -1568,6 +1739,121 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBackHome }
       >
         <ArrowUp className="w-4 h-4" /> לראש הדף
       </button>
+
+      {/* חלונית ייצוא שאלות למשחק אחר של אותו מורה */}
+      {showExportModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white text-slate-900 rounded-3xl max-w-xl w-full max-h-[88dvh] flex flex-col p-4 sm:p-6 shadow-2xl gap-3">
+            <div className="flex items-center justify-between border-b pb-2.5 shrink-0">
+              <h3 className="text-xl font-black flex items-center gap-2">
+                <Send className="w-5 h-5 text-sky-600" />
+                <span>ייצוא שאלות למשחק אחר</span>
+              </h3>
+              <button type="button" onClick={() => setShowExportModal(false)} className="p-1">
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            {myTargetGames.length === 0 ? (
+              <div className="py-8 text-center text-slate-600 font-bold text-sm">
+                אין עדיין משחק נוסף ששמור תחת המשתמש שלך ({authCode}).
+                <br />
+                יש ליצור ולשמור משחק נוסף לפני שניתן לייצא אליו שאלות.
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span>1. סמן את השאלות לייצוא ({exportSelectedIds.length} נבחרו):</span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setExportSelectedIds(draft.questions.map((q) => q.id))}
+                      className="text-indigo-700 hover:underline"
+                    >
+                      בחר הכל
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExportSelectedIds([])}
+                      className="text-slate-500 hover:underline"
+                    >
+                      נקה בחירה
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto border rounded-2xl p-2 flex flex-col gap-1.5 bg-slate-50 min-h-[160px]">
+                  {draft.questions.map((q, idx) => {
+                    const checked = exportSelectedIds.includes(q.id);
+                    const st = draft.stages.find((s) => s.id === q.stageId);
+                    const typeLbl = QUESTION_TYPE_LABELS.find((t) => t.id === q.type)?.label || q.type;
+                    return (
+                      <label
+                        key={q.id}
+                        className={
+                          'flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ' +
+                          (checked ? 'bg-sky-50 border-sky-400' : 'bg-white border-slate-200')
+                        }
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) setExportSelectedIds((p) => [...p, q.id]);
+                            else setExportSelectedIds((p) => p.filter((id) => id !== q.id));
+                          }}
+                          className="w-4 h-4 mt-1 accent-sky-600 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-bold text-slate-500">
+                            שאלה {idx + 1} • {st ? 'שלב ' + st.number : ''} • {typeLbl}
+                          </div>
+                          <div className="font-bold text-sm tashkeel-safe break-words">
+                            {q.questionText || '(שאלה ללא טקסט)'}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-col gap-1.5 shrink-0 pt-1">
+                  <label className="text-xs font-bold">2. בחר את משחק היעד (מתוך המשחקים שלך):</label>
+                  <select
+                    value={exportTargetGameId}
+                    onChange={(e) => setExportTargetGameId(e.target.value)}
+                    className="w-full rounded-xl border-2 border-slate-300 px-3 py-2 font-bold bg-white"
+                  >
+                    {myTargetGames.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.title} (קוד: {g.pin_code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowExportModal(false)}
+                    className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-sm"
+                  >
+                    ביטול
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exporting || exportSelectedIds.length === 0 || !exportTargetGameId}
+                    onClick={handleExportQuestions}
+                    className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white font-extrabold text-sm shadow"
+                  >
+                    {exporting ? 'מייצא...' : 'ייצא ' + exportSelectedIds.length + ' שאלות למשחק'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </ThemeBackground>
   );
 };

@@ -67,6 +67,7 @@ function getOrCreateClientToken(): string {
 function getCorrectAnswerText(q: Question): string {
   switch (q.type) {
     case 'mc':
+    case 'video':
       return (q.options || []).filter((o) => o.isCorrect).map((o) => o.text).join(' | ');
     case 'fill_blank':
       return (q.blankAnswers || []).filter(Boolean).join(' / ');
@@ -926,7 +927,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ initialPin = '', o
               {player.powerups.fiftyFifty > 0 && player.score >= 400 && (
                 <button
                   type="button"
-                  disabled={qDisabled || currentItem?.question.type !== 'mc'}
+                  disabled={qDisabled || (currentItem?.question.type !== 'mc' && currentItem?.question.type !== 'video')}
                   onClick={useFiftyFifty}
                   className="px-2 py-0.5 rounded-md bg-purple-500/95 disabled:opacity-35 text-white text-[10px] sm:text-xs font-extrabold flex items-center gap-0.5 shadow"
                 >
